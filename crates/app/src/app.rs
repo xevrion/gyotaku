@@ -2075,8 +2075,8 @@ impl Gyotaku {
             }
         } else if self.parsed.terms.is_empty() {
             (
-                "nothing taken there or then".into(),
-                "filters: in:folder, date:today, date:week, date:aug, before: and after:".into(),
+                "nothing fits those filters".into(),
+                "filters: in:folder, date:today, date:aug, before: and after:, is:phone, is:wide, is:textless".into(),
             )
         } else if !self.parsed.filters.is_empty() {
             (

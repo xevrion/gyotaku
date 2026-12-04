@@ -7,7 +7,7 @@ use rusqlite::{
 };
 
 use crate::burst::{Likeness, Shape, WINDOW, alike};
-use crate::query::{Filter, Query};
+use crate::query::{Filter, Kind, Query};
 use crate::{Line, Rect, Shot};
 
 // Bump this whenever the tables change. The index is a cache of OCR output,
@@ -727,6 +727,12 @@ fn push_filters(sql: &mut String, args: &mut Vec<Value>, filters: &[Filter]) {
             }
             // Not a narrowing: it's what `find` ranks by, see `find_like`.
             Filter::Like(_) => {}
+            // Whole numbers on both sides, so no shape sits on a rounding edge.
+            Filter::Is(Kind::Phone) => sql.push_str(" AND s.height * 2 >= s.width * 3"),
+            Filter::Is(Kind::Wide) => sql.push_str(" AND s.width * 5 >= s.height * 6"),
+            Filter::Is(Kind::Textless) => {
+                sql.push_str(" AND NOT EXISTS (SELECT 1 FROM lines l WHERE l.shot_id = s.id)")
+            }
         }
     }
 }
@@ -964,6 +970,46 @@ mod tests {
             height: 1428,
             look: None,
         }
+    }
+
+    #[test]
+    fn is_narrows_by_shape_and_by_having_text() {
+        let mut idx = Index::open_in_memory().unwrap();
+        let sized = |path: &str, width, height| Shot {
+            path: path.into(),
+            mtime: 100,
+            width,
+            height,
+            look: None,
+        };
+        idx.insert(
+            &sized("/s/desktop.png", 2560, 1440),
+            &[line("invoice", 0.1)],
+        )
+        .unwrap();
+        idx.insert(&sized("/s/phone.png", 1170, 2532), &[line("invoice", 0.1)])
+            .unwrap();
+        idx.insert(&sized("/s/window.png", 1000, 900), &[line("invoice", 0.1)])
+            .unwrap();
+        idx.insert(&sized("/s/photo.png", 1200, 800), &[]).unwrap();
+        let found = |q: &str| -> Vec<String> {
+            let mut names: Vec<String> = idx
+                .find(q, 10)
+                .unwrap()
+                .iter()
+                .map(|h| h.path.file_name().unwrap().to_string_lossy().into_owned())
+                .collect();
+            names.sort();
+            names
+        };
+        assert_eq!(found("is:phone"), ["phone.png"]);
+        assert_eq!(found("is:wide"), ["desktop.png", "photo.png"]);
+        assert_eq!(found("is:textless"), ["photo.png"]);
+        assert_eq!(found("is:wide invoice"), ["desktop.png"]);
+        assert_eq!(found("is:wide is:textless"), ["photo.png"]);
+        // Nearly square is neither.
+        assert!(!found("is:phone").contains(&"window.png".to_string()));
+        assert!(!found("is:wide").contains(&"window.png".to_string()));
     }
 
     fn axis(i: usize) -> Vec<f32> {

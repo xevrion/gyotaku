@@ -1,8 +1,8 @@
 //! What a search box holds: the words to look for, and filters on where
 //! and when a screenshot was taken.
 //!
-//! A filter is `key:value` with one of five keys, `in`, `date`, `before`,
-//! `after` and `like`. Anything else with a colon in it (`https://`, `12:30`,
+//! A filter is `key:value` with one of six keys, `in`, `date`, `before`,
+//! `after`, `like` and `is`. Anything else with a colon in it (`https://`, `12:30`,
 //! `error:`) is just a word to search for. Bare words like `today` are
 //! words too, since screenshots say "today" all the time.
 
@@ -29,6 +29,27 @@ pub enum Filter {
     /// Looks like the shot with this id, best first. The window writes it
     /// (see its "find screenshots like this one"); needs picture search.
     Like(i64),
+    /// What kind of shot it is, from its shape and whether it has text.
+    Is(Kind),
+}
+
+/// What `is:` can ask for, all worked out from what's already stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// Tall like a phone screen: at least 3 high for every 2 wide.
+    Phone,
+    /// Wider than tall by a fifth or more, like a desktop or a window.
+    Wide,
+    /// Nothing in it could be read: a photo, a drawing, a blank page.
+    Textless,
+}
+
+impl Kind {
+    pub const ALL: [(&'static str, Kind); 3] = [
+        ("phone", Kind::Phone),
+        ("wide", Kind::Wide),
+        ("textless", Kind::Textless),
+    ];
 }
 
 impl Query {
@@ -97,11 +118,22 @@ impl Token<'_> {
         };
         let value = unquote(value);
         let key = key.to_ascii_lowercase();
-        if !matches!(key.as_str(), "in" | "date" | "before" | "after" | "like") {
+        if !matches!(
+            key.as_str(),
+            "in" | "date" | "before" | "after" | "like" | "is"
+        ) {
             return Parsed::Text;
         }
         if value.trim().is_empty() {
             return Parsed::Unfinished;
+        }
+        if key == "is" {
+            let value = value.trim().to_ascii_lowercase();
+            return match Kind::ALL.iter().find(|(name, _)| *name == value) {
+                Some((_, kind)) => Parsed::Filters(vec![Filter::Is(*kind)]),
+                // `is:ph` on the way to `phone`, or a kind there isn't.
+                None => Parsed::Unfinished,
+            };
         }
         if key == "like" {
             return match value.trim().parse() {
@@ -277,6 +309,19 @@ mod tests {
         assert_eq!(parse("ca").picture_words(), None);
         assert_eq!(parse("date:today").picture_words(), None);
         assert_eq!(parse("like:42 error").picture_words(), None);
+    }
+
+    #[test]
+    fn is_names_a_kind() {
+        assert_eq!(parse("is:phone").filters, [Filter::Is(Kind::Phone)]);
+        assert_eq!(
+            parse("IS:Wide is:textless cat").filters,
+            [Filter::Is(Kind::Wide), Filter::Is(Kind::Textless)]
+        );
+        assert_eq!(parse("is:textless cat").terms, ["cat"]);
+        // Still being typed, or not a kind: neither a filter nor a word.
+        assert!(parse("is:ph").is_empty());
+        assert!(parse("is:").is_empty());
     }
 
     #[test]

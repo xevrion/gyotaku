@@ -235,7 +235,7 @@ If anything does not work as described, see [Troubleshooting](docs/troubleshooti
 
 On macOS each Ctrl shortcut above is Cmd instead.
 
-Every word in a query must appear somewhere in the screenshot, not necessarily on the same line. Filters narrow it down by folder and date: `otp in:discord date:week`. On an open screenshot, drag a box to copy only the lines inside it.
+Every word in a query must appear somewhere in the screenshot, not necessarily on the same line. Filters narrow it down by folder, date and shape: `otp in:discord date:week`, `is:phone`. On an open screenshot, drag a box to copy only the lines inside it.
 
 A command-line interface is also available:
 
@@ -269,7 +269,7 @@ gyotaku runs entirely on your machine. It has no telemetry, accounts or update c
 - [x] A keyboard shortcuts page in settings that lists every shortcut and lets each one be rebound by pressing the new keys
 - [ ] Screenshots that only ever go to the clipboard: an opt-in setting that saves images copied to the clipboard into a folder of their own, so they become searchable like any other screenshot. Works on Linux (Wayland and X11) and macOS (checked in CI against the real pasteboard); the Windows side is written but not yet tried on a real machine
 - [x] Group bursts of near-identical screenshots into one tile, with the rest a key away
-- [x] Search filters for the folder (`in:discord`) and the date (`date:yesterday`, `before:aug`, `after:2026-08-01`)
+- [x] Search filters for the folder (`in:discord`) and the date (`date:yesterday`, `before:aug`, `after:2026-08-01`), and for the kind of screenshot (`is:phone`, `is:wide`, `is:textless`)
 - [ ] An `app:` filter, which first needs a way to know which app a screenshot was taken in: the file itself doesn't say
 - [ ] A short title for every screenshot, generated from what it shows and says ("Order confirmation from Fern & Co"), shown on the tile and searchable, and optional auto-organizing into groups by those titles. Offline, like everything else
 - [x] Devanagari (Hindi, Marathi, Nepali), opt-in in settings, and vertical text

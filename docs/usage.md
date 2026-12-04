@@ -32,7 +32,7 @@ While a query is active, each thumbnail is dimmed and the matched lines are high
 
 ### Filters
 
-A word of the form `key:value` with one of the keys below narrows the results by where or when a screenshot was taken. Filters combine with words and with each other, and are shown dimmed in the search box once they are complete. A query made only of filters, such as `date:today`, lists every screenshot they allow, newest first.
+A word of the form `key:value` with one of the keys below narrows the results by where or when a screenshot was taken, or by what kind of screenshot it is. Filters combine with words and with each other, and are shown dimmed in the search box once they are complete. A query made only of filters, such as `date:today`, lists every screenshot they allow, newest first.
 
 | Filter | Matches |
 |---|---|
@@ -40,6 +40,9 @@ A word of the form `key:value` with one of the keys below narrows the results by
 | `date:<when>` | Screenshots taken during that time. |
 | `before:<when>` | Screenshots taken before it starts. |
 | `after:<when>` | Screenshots taken from the time it starts onward. `after:2026-08` includes August. |
+| `is:phone` | Screenshots shaped like a phone screen: at least 3 tall for every 2 wide. |
+| `is:wide` | Screenshots at least a fifth wider than tall, like a desktop or a window. |
+| `is:textless` | Screenshots with no readable text in them: photos, drawings, blank pages. |
 | `like:<number>` | Screenshots that look like the one with that number, best first. Written by Ctrl+L on a selected screenshot, see [Pictures](#pictures). |
 
 `<when>` is one of:
