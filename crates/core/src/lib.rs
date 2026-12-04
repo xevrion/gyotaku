@@ -4,6 +4,7 @@ mod config;
 mod index;
 pub mod links;
 pub mod query;
+pub mod secret;
 pub mod status;
 pub mod trash;
 

@@ -2104,7 +2104,7 @@ impl Gyotaku {
         } else if self.parsed.terms.is_empty() {
             (
                 "nothing fits those filters".into(),
-                "filters: in:folder, date:today, before: and after:, is:phone, is:wide, is:textless, has:link, has:email".into(),
+                "filters: in:folder, date:today, before: and after:, is:phone, is:wide, is:textless, has:link, has:email, has:secret".into(),
             )
         } else if !self.parsed.filters.is_empty() {
             (

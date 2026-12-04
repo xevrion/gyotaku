@@ -114,6 +114,10 @@ in the app: 57 ms a shot from the image already decoded for OCR, the older ones 
 
 CLIP scores are small and close together: a cat and "cat" score 0.24 to 0.28, an unrelated shot 0.20 to 0.25. tuned on 21 labelled queries over the 33 made-up shots: a floor of 0.235 plus "within 0.03 of the best" found something right for 19 of 21 queries at 74% precision. it misses "terminal error" (a dark chat scores higher) and "chat conversation", which is why picture matches always come after text ones and say so.
 
+### secrets (`has:secret`)
+
+the jev idea, but local: card numbers (15 or 16 digits, a real network's start, luhn), keys by how their issuer starts them (github, openai, aws, stripe, slack, google, npm, private keys, jwts), one-time codes only next to the words that come with them, `password:` followed by a value that isn't a row of dots. every rule needs more than a shape because the trash is one key away. measured through the real reader: 8 made-up screenshots with fake secrets (card form, sms code, big login code, two .env files, `gh auth token`, a pem key, a curl with a bearer token), all 8 found; 2 decoys (an order page full of numbers and a phone number, a login form) not; and 0 of 66 real screenshots flagged. what the reader taught: it gives `DB_PASSWORD` back as `DB_PASSW0RD`, so the word is matched with zeros read as o.
+
 ### QR codes
 
 the text models read a QR code as noise, so the link in it was never in the index. `rqrr` (pure rust) on grey pixels, shrunk to 1600 px on the long side first: 45 ms on a 3024x1964 shot with no code in it (nearly all of them), 8 ms on a 640x480 one with a code, on the same apple silicon mac. each code becomes a line with its own box, so search, the highlight, `has:link` and opening the link all just work.

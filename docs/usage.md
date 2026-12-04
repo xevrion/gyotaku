@@ -46,6 +46,7 @@ A word of the form `key:value` with one of the keys below narrows the results by
 | `is:textless` | Screenshots with no readable text in them: photos, drawings, blank pages. |
 | `has:link` | Screenshots whose text holds a link, written with `https://` or as a bare address like `github.com/xevrion`. File names such as `main.rs` and `README.md` don't count. |
 | `has:email` | Screenshots whose text holds an email address. |
+| `has:secret` | Screenshots whose text holds something worth not keeping: a card number (the right length for its network, and passing its checksum), an API key or token (by how GitHub, OpenAI, AWS, Stripe, Slack, Google and npm start theirs, plus private keys and signed tokens), a one-time code next to the words that come with one, or a password written out after `password:`. Meant for looking them over and [moving them to the trash](#moving-screenshots-to-the-trash). Finding none doesn't mean there are none. |
 | `like:<number>` | Screenshots that look like the one with that number, best first. Written by Ctrl+L on a selected screenshot, see [Pictures](#pictures). |
 
 `<when>` is one of:

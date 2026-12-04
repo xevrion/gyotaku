@@ -153,7 +153,7 @@ impl Index {
                     let mut mark = tx.prepare("UPDATE shots SET has = ?2 WHERE id = ?1")?;
                     let mut rows = all.query([])?;
                     while let Some(r) = rows.next()? {
-                        let has = crate::links::has(&r.get::<_, String>(1)?);
+                        let has = holds(&r.get::<_, String>(1)?);
                         if has != 0 {
                             mark.execute(params![r.get::<_, i64>(0)?, has])?;
                         }
@@ -239,7 +239,7 @@ impl Index {
                 shot.width,
                 shot.height,
                 shot.look.map(|l| l as i64),
-                crate::links::has(&text)
+                holds(&text)
             ],
         )?;
         let id = tx.last_insert_rowid();
@@ -694,6 +694,12 @@ const PICTURE_MOST: usize = 12;
 const LIKE_FLOOR: f32 = 0.5;
 const LIKE_MOST: usize = 24;
 
+/// What a shot's text holds, as the flags `has:` filters by (`shots.has`).
+fn holds(text: &str) -> i64 {
+    let secret = crate::secret::found(text);
+    crate::links::has(text) | if secret { crate::secret::SECRET } else { 0 }
+}
+
 /// A unit vector in a quarter of the space: one scale, then every number as
 /// a signed byte of it. Ranking by these keeps 91 to 96% of the top five
 /// that full floats give.
@@ -1026,6 +1032,12 @@ mod tests {
             &[line("fn main() in main.rs", 0.1)],
         )
         .unwrap();
+        // The words on one line and the code on the next, as a text shows it.
+        idx.insert(
+            &shot("/s/otp.png", 400),
+            &[line("Your verification code", 0.1), line("482 913", 0.2)],
+        )
+        .unwrap();
         let found = |q: &str| -> Vec<String> {
             idx.find(q, 10)
                 .unwrap()
@@ -1037,6 +1049,7 @@ mod tests {
         assert_eq!(found("has:email"), ["mail.png"]);
         assert_eq!(found("has:link main"), ["repo.png"]);
         assert!(found("has:link has:email").is_empty());
+        assert_eq!(found("has:secret"), ["otp.png"]);
         assert_eq!(
             idx.links(repo).unwrap(),
             ["https://github.com/xevrion/gyotaku"]

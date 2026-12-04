@@ -268,9 +268,10 @@ gyotaku runs entirely on your machine. It has no telemetry, accounts or update c
 - [ ] Words the OCR split apart (`ord er` for `order`), without matching words that really are apart: joining them naively found "HOURS IN VOICE" for `invoice`
 - [x] Search by what a screenshot shows, not only the text in it ("the one with a cat"), with OpenAI's CLIP on the CPU. Opt-in in settings, offline after a one-time download, and picture matches always come after text matches. Ctrl+L finds the screenshots that look like the selected one
 - [x] A keyboard shortcuts page in settings that lists every shortcut and lets each one be rebound by pressing the new keys
-- [ ] Screenshots that only ever go to the clipboard: an opt-in setting that saves images copied to the clipboard into a folder of their own, so they become searchable like any other screenshot. Works on Linux (Wayland and X11) and macOS (checked in CI against the real pasteboard); the Windows side is written but not yet tried on a real machine
+- [x] Screenshots that only ever go to the clipboard: an opt-in setting that saves images copied to the clipboard into a folder of their own, so they become searchable like any other screenshot. Works on Linux (Wayland and X11), macOS and Windows; the last two are checked in CI against the real clipboard
 - [x] Group bursts of near-identical screenshots into one tile, with the rest a key away
 - [x] Search filters for the folder (`in:discord`) and the date (`date:yesterday`, `before:aug`, `after:2026-08-01`), and for the kind of screenshot (`is:phone`, `is:wide`, `is:textless`) and what its text holds (`has:link`, `has:email`)
+- [x] Find the screenshots holding card numbers, API keys, one-time codes and written-out passwords (`has:secret`), to look over and move to the trash. Worked out on your machine from the text already read, with nothing sent anywhere
 - [ ] An `app:` filter, which first needs a way to know which app a screenshot was taken in: the file itself doesn't say
 - [ ] A short title for every screenshot, generated from what it shows and says ("Order confirmation from Fern & Co"), shown on the tile and searchable, and optional auto-organizing into groups by those titles. Offline, like everything else
 - [x] Devanagari (Hindi, Marathi, Nepali), opt-in in settings, and vertical text

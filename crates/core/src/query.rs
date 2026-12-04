@@ -134,6 +134,7 @@ impl Token<'_> {
             return match value.trim().to_ascii_lowercase().as_str() {
                 "link" => Parsed::Filters(vec![Filter::Has(crate::links::LINK)]),
                 "email" => Parsed::Filters(vec![Filter::Has(crate::links::EMAIL)]),
+                "secret" => Parsed::Filters(vec![Filter::Has(crate::secret::SECRET)]),
                 _ => Parsed::Unfinished,
             };
         }
@@ -327,6 +328,10 @@ mod tests {
         assert_eq!(
             parse("Has:Email invoice").filters,
             [Filter::Has(crate::links::EMAIL)]
+        );
+        assert_eq!(
+            parse("has:secret").filters,
+            [Filter::Has(crate::secret::SECRET)]
         );
         assert!(parse("has:li").is_empty());
         assert!(parse("has:").is_empty());
