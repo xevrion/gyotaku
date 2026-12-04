@@ -27,8 +27,8 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  ORT_VERSION: 1.28.2
-  ORT_SHA256: c4fceacfc53765d0869dc9180c31ec91054d149017a99d1e80ffe28dc79596de
+  ORT_VERSION: 1.28.0
+  ORT_SHA256: 244e53902258550e4b3afc3231c3cf8ba860173fc47a1fb572082ed822e6973f
 
 permissions:
   contents: read
@@ -51,12 +51,14 @@ jobs:
         run: cargo build --release --locked
       - name: test
         run: cargo test --release --locked --workspace
-      # Microsoft's own build, checked against the same hash the app pins.
+      # Microsoft's own build from its NuGet package, mirrored in this
+      # project's models release, checked against the same hash the app pins.
       - name: onnx runtime
         run: |
-          curl -sSfLo ort.tgz "https://github.com/microsoft/onnxruntime/releases/download/v$ORT_VERSION/onnxruntime-osx-arm64-$ORT_VERSION.tgz"
-          echo "$ORT_SHA256  ort.tgz" | shasum -a 256 -c -
-          tar -xzf ort.tgz -C target/release --strip-components 2 onnxruntime-osx-arm64-$ORT_VERSION/lib/libonnxruntime.1.28.2.dylib
+          curl -sSfLo ort.zip "https://github.com/xevrion/gyotaku/releases/download/models-v1/onnxruntime-$ORT_VERSION-osx-arm64.zip"
+          unzip -q -j ort.zip runtimes/osx-arm64/native/libonnxruntime.dylib -d target/release
+          mv target/release/libonnxruntime.dylib target/release/libonnxruntime.$ORT_VERSION.dylib
+          echo "$ORT_SHA256  target/release/libonnxruntime.$ORT_VERSION.dylib" | shasum -a 256 -c -
       - name: read a screenshot
         run: |
           ./target/release/gyotaku ocr tests/fixtures/settings.png --threads 2 | tee ocr.txt
@@ -132,7 +134,7 @@ jobs:
       - name: package
         run: |
           mkdir -p dist/gyotaku
-          cp target/release/gyotaku target/release/gyotaku-app target/release/libonnxruntime.1.28.2.dylib dist/gyotaku/
+          cp target/release/gyotaku target/release/gyotaku-app target/release/libonnxruntime.$ORT_VERSION.dylib dist/gyotaku/
           cp LICENSE dist/gyotaku/LICENSE.txt
           cp crates/app/fonts/OFL.txt dist/gyotaku/FONTS-OFL.txt
           cp contrib/macos-readme.txt dist/gyotaku/README.txt

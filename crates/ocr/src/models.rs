@@ -97,61 +97,71 @@ pub const DEVANAGARI: Model = Model {
 /// libstdc++, so it loads on anything from Ubuntu 18.04 and Debian 10 on. The
 /// prebuilt that the ort crate links statically needs glibc 2.38, which CI
 /// showed doesn't even link on Ubuntu 22.04 or Debian 12.
+///
+/// Microsoft's GitHub repository disappeared in November 2026 and took its
+/// release archives with it, so the library now comes from this project's
+/// models release, which holds each one zipped at the same path it has in
+/// Microsoft's NuGet package, and from that package (every system in one
+/// 139 MB file) when the release can't be reached. The hash is the library's
+/// own, so both sources are checked the same way.
 struct Runtime {
-    url: &'static str,
     sha256: &'static str,
-    /// Where the library sits inside Microsoft's archive.
+    /// Where the library sits inside either zip.
     inner: &'static str,
+    /// Which of this project's zips holds it.
+    mirror: &'static str,
 }
+
+const RUNTIME_VERSION: &str = "1.28.0";
+const RUNTIME_NUGET: &str = "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.28.0/microsoft.ml.onnxruntime.1.28.0.nupkg";
 
 #[cfg(windows)]
 const RUNTIME_FILE: &str = "onnxruntime.dll";
-// The macOS dylib ships under its versioned name, the same convention as
-// the linux SONAME.
+// Saved under a versioned name, so a newer runtime never gets mistaken for
+// an older one left behind.
 #[cfg(target_os = "macos")]
-const RUNTIME_FILE: &str = "libonnxruntime.1.28.2.dylib";
+const RUNTIME_FILE: &str = "libonnxruntime.1.28.0.dylib";
 #[cfg(not(any(windows, target_os = "macos")))]
-const RUNTIME_FILE: &str = "libonnxruntime.so.1.28.2";
+const RUNTIME_FILE: &str = "libonnxruntime.so.1.28.0";
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 const RUNTIME: Option<Runtime> = Some(Runtime {
-    url: "https://github.com/microsoft/onnxruntime/releases/download/v1.28.2/onnxruntime-linux-x64-1.28.2.tgz",
-    sha256: "d7209b8751b27b862b0c76332c2e20e203396edb5dab700ecf4bb485cf147415",
-    inner: "onnxruntime-linux-x64-1.28.2/lib/libonnxruntime.so.1.28.2",
+    sha256: "1461ef7cc3d9e49982591721683cc3e3a55580aeca9a5254e7aac47b75ee4bab",
+    inner: "runtimes/linux-x64/native/libonnxruntime.so",
+    mirror: "onnxruntime-1.28.0-linux-x64.zip",
 });
 
 #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
 const RUNTIME: Option<Runtime> = Some(Runtime {
-    url: "https://github.com/microsoft/onnxruntime/releases/download/v1.28.2/onnxruntime-linux-aarch64-1.28.2.tgz",
-    sha256: "f020b3d31106cc7db03889b4a5c21e7c38ce4a09ad26119c11d1ad6d3fa0ec04",
-    inner: "onnxruntime-linux-aarch64-1.28.2/lib/libonnxruntime.so.1.28.2",
+    sha256: "f1ec1a08eb99bd6e5401340f0a2b101381bf4694415480291dc13bcaa30f9ec7",
+    inner: "runtimes/linux-arm64/native/libonnxruntime.so",
+    mirror: "onnxruntime-1.28.0-linux-arm64.zip",
 });
 
 // Windows releases ship onnxruntime.dll next to the exe, so this download is
-// only for builds from source. The archive is 78 MB for a 14 MB library, but
-// it's once.
+// only for builds from source.
 #[cfg(all(windows, target_arch = "x86_64"))]
 const RUNTIME: Option<Runtime> = Some(Runtime {
-    url: "https://github.com/microsoft/onnxruntime/releases/download/v1.28.2/onnxruntime-win-x64-1.28.2.zip",
-    sha256: "c4eedd29489d5feca21866d054638416f3655bf6b18851b3b6b85c8313e95c35",
-    inner: "onnxruntime-win-x64-1.28.2/lib/onnxruntime.dll",
+    sha256: "18370c375f07357fa5874344a9d9ac17e6b6fe1eb18b1dd209d79483b4470257",
+    inner: "runtimes/win-x64/native/onnxruntime.dll",
+    mirror: "onnxruntime-1.28.0-win-x64.zip",
 });
 
 #[cfg(all(windows, target_arch = "aarch64"))]
 const RUNTIME: Option<Runtime> = Some(Runtime {
-    url: "https://github.com/microsoft/onnxruntime/releases/download/v1.28.2/onnxruntime-win-arm64-1.28.2.zip",
-    sha256: "a3ab2265e52d157ef1c4f4f82f66fc582ce12a780510aac240690ce194b58510",
-    inner: "onnxruntime-win-arm64-1.28.2/lib/onnxruntime.dll",
+    sha256: "102342326311ad62879b808840b4e3fd1372c41d8c871b59536d89a3c64d53f2",
+    inner: "runtimes/win-arm64/native/onnxruntime.dll",
+    mirror: "onnxruntime-1.28.0-win-arm64.zip",
 });
 
-// Microsoft's signed Apple Silicon build, fetched on first use like the
-// Linux ones. Microsoft publishes no x86_64 macOS build (that url 404s), so
-// on those Macs RUNTIME stays None and ORT_DYLIB_PATH covers them.
+// Microsoft's signed Apple Silicon build. Microsoft publishes no x86_64
+// macOS build, so on those Macs RUNTIME stays None and ORT_DYLIB_PATH covers
+// them.
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 const RUNTIME: Option<Runtime> = Some(Runtime {
-    url: "https://github.com/microsoft/onnxruntime/releases/download/v1.28.2/onnxruntime-osx-arm64-1.28.2.tgz",
-    sha256: "c4fceacfc53765d0869dc9180c31ec91054d149017a99d1e80ffe28dc79596de",
-    inner: "onnxruntime-osx-arm64-1.28.2/lib/libonnxruntime.1.28.2.dylib",
+    sha256: "244e53902258550e4b3afc3231c3cf8ba860173fc47a1fb572082ed822e6973f",
+    inner: "runtimes/osx-arm64/native/libonnxruntime.dylib",
+    mirror: "onnxruntime-1.28.0-osx-arm64.zip",
 });
 
 #[cfg(not(any(
@@ -175,7 +185,7 @@ pub fn ensure(model: &Model) -> Result<PathBuf> {
     eprintln!("downloading {} (first run only)", model.file);
     let mut failures = Vec::new();
     for url in model.urls {
-        match fetch(model.file, url, model.sha256) {
+        match fetch(model.file, url, Some(model.sha256)) {
             Ok(bytes) => {
                 write_atomically(&path, &bytes)?;
                 return Ok(path);
@@ -214,29 +224,33 @@ pub fn runtime() -> Result<PathBuf> {
              and point ORT_DYLIB_PATH at the library"
         );
     };
-    eprintln!("downloading ONNX Runtime 1.28.2 (first run only)");
-    let archive = fetch(RUNTIME_FILE, runtime.url, runtime.sha256)?;
-    let lib = extract(&archive, runtime.inner)?
-        .with_context(|| format!("{} wasn't in the ONNX Runtime archive", runtime.inner))?;
-    write_atomically(&path, &lib)?;
-    Ok(path)
-}
-
-#[cfg(not(windows))]
-fn extract(archive: &[u8], inner: &str) -> Result<Option<Vec<u8>>> {
-    let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(archive));
-    for entry in tar.entries()? {
-        let mut entry = entry?;
-        if entry.path()?.as_ref() == Path::new(inner) {
-            let mut lib = Vec::new();
-            entry.read_to_end(&mut lib)?;
-            return Ok(Some(lib));
+    eprintln!("downloading ONNX Runtime {RUNTIME_VERSION} (first run only)");
+    let mirror = format!(
+        "https://github.com/xevrion/gyotaku/releases/download/models-v1/{}",
+        runtime.mirror
+    );
+    let mut failures = Vec::new();
+    for url in [mirror.as_str(), RUNTIME_NUGET] {
+        let lib = fetch(RUNTIME_FILE, url, None).and_then(|archive| {
+            let lib = extract(&archive, runtime.inner)?
+                .with_context(|| format!("{} wasn't in {url}", runtime.inner))?;
+            check(url, &lib, runtime.sha256)?;
+            Ok(lib)
+        });
+        match lib {
+            Ok(lib) => {
+                write_atomically(&path, &lib)?;
+                return Ok(path);
+            }
+            Err(e) => {
+                eprintln!("{e:#}");
+                failures.push(format!("{e:#}"));
+            }
         }
     }
-    Ok(None)
+    bail!("couldn't download ONNX Runtime: {}", failures.join("; "))
 }
 
-#[cfg(windows)]
 fn extract(archive: &[u8], inner: &str) -> Result<Option<Vec<u8>>> {
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(archive))?;
     let Ok(mut file) = zip.by_name(inner) else {
@@ -253,9 +267,10 @@ const REPORT_EVERY: usize = 256 << 10;
 /// Downloads into memory and checks the hash before anything touches disk, so
 /// a changed or truncated file upstream fails loudly instead of quietly
 /// reading text differently.
-fn fetch(file: &'static str, url: &str, sha256: &str) -> Result<Vec<u8>> {
+fn fetch(file: &'static str, url: &str, sha256: Option<&str>) -> Result<Vec<u8>> {
     // With no limits a stalled connection waits forever, and never gets to
-    // try the next source. Generous ones: a 78 MB archive on a slow line.
+    // try the next source. Generous ones: the 139 MB NuGet package on a slow
+    // line.
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(15)))
         .timeout_recv_response(Some(Duration::from_secs(30)))
@@ -305,14 +320,21 @@ fn fetch(file: &'static str, url: &str, sha256: &str) -> Result<Vec<u8>> {
         done: bytes.len() as u64,
         total,
     });
-    let got: String = Sha256::digest(&bytes)
+    if let Some(sha256) = sha256 {
+        check(url, &bytes, sha256)?;
+    }
+    Ok(bytes)
+}
+
+fn check(url: &str, bytes: &[u8], sha256: &str) -> Result<()> {
+    let got: String = Sha256::digest(bytes)
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
     if got != sha256 {
         bail!("{url} doesn't match its checksum, expected {sha256} got {got}");
     }
-    Ok(bytes)
+    Ok(())
 }
 
 /// Written next to it and renamed over, so a half written file never looks

@@ -15,7 +15,7 @@ By hand:
 1. Keep all the files together in one folder you won't delete:
      gyotaku-app                 the search window
      gyotaku                     the background reader and command line
-     libonnxruntime.1.28.2.dylib Microsoft's ONNX Runtime, used to read text
+     libonnxruntime.1.28.0.dylib Microsoft's ONNX Runtime, used to read text
 2. Run gyotaku-app. The first time, it asks which folders to read
    (the Desktop is where macOS saves Cmd+Shift+3 screenshots) and
    whether to keep reading new ones in the background. Saying yes

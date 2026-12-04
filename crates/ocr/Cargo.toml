@@ -17,10 +17,6 @@ ort = { version = "=2.0.0-rc.13", default-features = false, features = ["load-dy
 sha2 = "0.11"
 ureq = "3"
 
-# Microsoft ships the runtime as a .tgz for Linux and a .zip for Windows.
-[target.'cfg(not(windows))'.dependencies]
-flate2 = "1"
-tar = { version = "0.4", default-features = false }
-
-[target.'cfg(windows)'.dependencies]
+# The runtime comes zipped, from this project's mirror or Microsoft's NuGet
+# package.
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }

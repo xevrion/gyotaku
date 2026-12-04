@@ -31,8 +31,8 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  ORT_VERSION: 1.28.2
-  ORT_SHA256: c4eedd29489d5feca21866d054638416f3655bf6b18851b3b6b85c8313e95c35
+  ORT_VERSION: 1.28.0
+  ORT_SHA256: 18370c375f07357fa5874344a9d9ac17e6b6fe1eb18b1dd209d79483b4470257
 
 permissions:
   contents: read
@@ -58,12 +58,13 @@ jobs:
         run: cargo build --release --locked
       - name: test
         run: cargo test --release --locked --workspace
-      # Microsoft's own build, checked against the same hash the app pins.
+      # Microsoft's own build from its NuGet package, mirrored in this
+      # project's models release, checked against the same hash the app pins.
       - name: onnx runtime
         run: |
-          curl -sSfLo ort.zip "https://github.com/microsoft/onnxruntime/releases/download/v$ORT_VERSION/onnxruntime-win-x64-$ORT_VERSION.zip"
-          echo "$ORT_SHA256  ort.zip" | sha256sum -c -
-          unzip -q -j ort.zip "onnxruntime-win-x64-$ORT_VERSION/lib/onnxruntime.dll" -d target/release
+          curl -sSfLo ort.zip "https://github.com/xevrion/gyotaku/releases/download/models-v1/onnxruntime-$ORT_VERSION-win-x64.zip"
+          unzip -q -j ort.zip runtimes/win-x64/native/onnxruntime.dll -d target/release
+          echo "$ORT_SHA256  target/release/onnxruntime.dll" | sha256sum -c -
       # onnxruntime.dll needs the Visual C++ runtime, which a fresh Windows
       # doesn't have. Microsoft allows shipping these beside the program.
       - name: visual c++ runtime
