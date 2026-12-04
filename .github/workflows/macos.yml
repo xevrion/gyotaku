@@ -182,9 +182,20 @@ jobs:
           osascript -e 'tell application "System Events" to keystroke "bar chart"' || true
           sleep 2
           screencapture -x shots/2b-pictures.png || true
+          # Cmd+L on that tile searches for shots that look like it, which
+          # puts `like:` and its id in the box and shows the other fixture.
+          osascript -e 'tell application "System Events" to keystroke "l" using {command down}' || true
+          sleep 2
+          screencapture -x shots/2c-like.png || true
           osascript -e 'tell application "System Events" to key code 43 using {command down}' || true
           sleep 1
           screencapture -x shots/3-settings.png || true
+          # Down to the reading rows, where the picture search switch is.
+          for _ in 1 2 3 4 5 6 7 8 9 10; do
+            osascript -e 'tell application "System Events" to key code 125' || true
+          done
+          sleep 1
+          screencapture -x shots/3b-settings-reading.png || true
 
           # The summon key does this knock, which needs no keyboard permissions.
           sock="${TMPDIR:-/tmp/}gyotaku-$(id -u).sock"

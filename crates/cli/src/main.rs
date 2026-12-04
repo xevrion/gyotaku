@@ -82,8 +82,7 @@ fn main() -> Result<()> {
             // With picture search on, what the shots show comes after their text.
             if Config::load_or_default().pictures && hits.len() < limit {
                 let shown = hits.iter().map(|h| h.id).collect();
-                let words = gyotaku_core::Query::parse(&query).terms.join(" ");
-                if !words.is_empty() {
+                if let Some(words) = gyotaku_core::Query::parse(&query).picture_words() {
                     let v = gyotaku_ocr::Words::new()?.embed(&words)?;
                     hits.extend(index.find_pictures(&v, &query, &shown, limit - hits.len())?);
                 }
@@ -251,8 +250,14 @@ fn picture(query: &str, images: &[PathBuf], threads: usize) -> Result<()> {
     let mut words = gyotaku_ocr::Words::new()?;
     let load = t.elapsed();
 
+    // A query that's an image file is compared as a picture, which is what
+    // "more like this" does.
     let t = Instant::now();
-    let q = words.embed(query)?;
+    let q = if Path::new(query).is_file() {
+        pictures.embed(&gyotaku_ocr::load_image(Path::new(query))?)?
+    } else {
+        words.embed(query)?
+    };
     let text = t.elapsed();
 
     let mut scored = Vec::new();

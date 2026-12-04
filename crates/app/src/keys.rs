@@ -18,7 +18,7 @@ pub struct Shortcut {
     bind: fn(&str) -> KeyBinding,
 }
 
-pub const SHORTCUTS: [Shortcut; 10] = [
+pub const SHORTCUTS: [Shortcut; 11] = [
     Shortcut {
         name: "copy_text",
         label: "copy text",
@@ -48,6 +48,12 @@ pub const SHORTCUTS: [Shortcut; 10] = [
         label: "show or hide similar screenshots",
         default: "ctrl-e",
         bind: |k| KeyBinding::new(k, Similar, Some("Gyotaku")),
+    },
+    Shortcut {
+        name: "like",
+        label: "find screenshots like this one",
+        default: "ctrl-l",
+        bind: |k| KeyBinding::new(k, Like, Some("Gyotaku")),
     },
     Shortcut {
         name: "mark_all",

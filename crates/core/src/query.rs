@@ -1,8 +1,8 @@
 //! What a search box holds: the words to look for, and filters on where
 //! and when a screenshot was taken.
 //!
-//! A filter is `key:value` with one of four keys, `in`, `date`, `before`
-//! and `after`. Anything else with a colon in it (`https://`, `12:30`,
+//! A filter is `key:value` with one of five keys, `in`, `date`, `before`,
+//! `after` and `like`. Anything else with a colon in it (`https://`, `12:30`,
 //! `error:`) is just a word to search for. Bare words like `today` are
 //! words too, since screenshots say "today" all the time.
 
@@ -26,6 +26,9 @@ pub enum Filter {
     Since(i64),
     /// Taken before this.
     Until(i64),
+    /// Looks like the shot with this id, best first. The window writes it
+    /// (see its "find screenshots like this one"); needs picture search.
+    Like(i64),
 }
 
 impl Query {
@@ -52,6 +55,17 @@ impl Query {
 
     pub fn is_empty(&self) -> bool {
         self.terms.is_empty() && self.filters.is_empty()
+    }
+
+    /// The words to hold up against what the shots show, when that's worth
+    /// doing: there are some, more than a letter or two, and the search
+    /// isn't already one for lookalikes.
+    pub fn picture_words(&self) -> Option<String> {
+        if self.filters.iter().any(|f| matches!(f, Filter::Like(_))) {
+            return None;
+        }
+        let words = self.terms.join(" ");
+        (words.chars().filter(|c| c.is_alphanumeric()).count() >= 3).then_some(words)
     }
 }
 
@@ -83,11 +97,17 @@ impl Token<'_> {
         };
         let value = unquote(value);
         let key = key.to_ascii_lowercase();
-        if !matches!(key.as_str(), "in" | "date" | "before" | "after") {
+        if !matches!(key.as_str(), "in" | "date" | "before" | "after" | "like") {
             return Parsed::Text;
         }
         if value.trim().is_empty() {
             return Parsed::Unfinished;
+        }
+        if key == "like" {
+            return match value.trim().parse() {
+                Ok(id) => Parsed::Filters(vec![Filter::Like(id)]),
+                Err(_) => Parsed::Unfinished,
+            };
         }
         if key == "in" {
             return Parsed::Filters(vec![Filter::In(value.to_string())]);
@@ -245,6 +265,27 @@ mod tests {
 
     fn parse(text: &str) -> Query {
         Query::parse_at(text, &now())
+    }
+
+    #[test]
+    fn pictures_are_searched_for_real_words_only() {
+        assert_eq!(
+            parse("bar chart").picture_words().as_deref(),
+            Some("bar chart")
+        );
+        assert_eq!(parse("cat in:pets").picture_words().as_deref(), Some("cat"));
+        assert_eq!(parse("ca").picture_words(), None);
+        assert_eq!(parse("date:today").picture_words(), None);
+        assert_eq!(parse("like:42 error").picture_words(), None);
+    }
+
+    #[test]
+    fn like_takes_a_shot_id() {
+        assert_eq!(parse("like:42 cat").filters, [Filter::Like(42)]);
+        assert_eq!(parse("like:42 cat").terms, ["cat"]);
+        // Half typed, or not a number: neither a filter nor a word.
+        assert!(parse("like:").is_empty());
+        assert!(parse("like:cat").is_empty());
     }
 
     #[test]

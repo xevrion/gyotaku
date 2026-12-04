@@ -229,6 +229,7 @@ If anything does not work as described, see [Troubleshooting](docs/troubleshooti
 | Ctrl+Shift+C | Copy the image |
 | Ctrl+, | Open settings |
 | Ctrl+E | Show the similar screenshots folded behind the selected one |
+| Ctrl+L | Find screenshots that look like the selected one (with picture search on) |
 | Ctrl+Shift+A, Ctrl+Delete | Mark every result, then move them to the trash. Ctrl+Z puts them back. |
 | Escape | Clear the search, then close |
 
@@ -264,7 +265,7 @@ gyotaku runs entirely on your machine. It has no telemetry, accounts or update c
 - [ ] Optional classification of screenshots (one-time codes, receipts, chats) with Jev, to find and clear out the throwaway ones. Opt-in and off by default; only the recognized text is sent, never the image
 - [x] Typo-tolerant search for OCR misreads: look-alike characters (`0` and `O`, `rn` and `m`, `l` and `1`). Exact matches always rank first, and near matches are labelled as such, with the text exactly as it was read, so an error code is never silently "corrected"
 - [ ] Words the OCR split apart (`ord er` for `order`), without matching words that really are apart: joining them naively found "HOURS IN VOICE" for `invoice`
-- [x] Search by what a screenshot shows, not only the text in it ("the one with a cat"), with OpenAI's CLIP on the CPU. Opt-in in settings, offline after a one-time download, and picture matches always come after text matches
+- [x] Search by what a screenshot shows, not only the text in it ("the one with a cat"), with OpenAI's CLIP on the CPU. Opt-in in settings, offline after a one-time download, and picture matches always come after text matches. Ctrl+L finds the screenshots that look like the selected one
 - [x] A keyboard shortcuts page in settings that lists every shortcut and lets each one be rebound by pressing the new keys
 - [ ] Screenshots that only ever go to the clipboard: an opt-in setting that saves images copied to the clipboard into a folder of their own, so they become searchable like any other screenshot. Works on Linux (Wayland and X11); the Windows side is written but not yet tried on a real machine; macOS needs a pasteboard watcher (saved screenshots already work there)
 - [x] Group bursts of near-identical screenshots into one tile, with the rest a key away

@@ -55,6 +55,7 @@ actions!(
         Trash,
         Undo,
         Similar,
+        Like,
         AddFolder
     ]
 );
@@ -574,10 +575,7 @@ impl Gyotaku {
     /// nothing worth looking for (filters only, a letter or two) or the
     /// model isn't downloaded yet (the reader does that, never the window).
     fn picture_query(&mut self, parsed: &Query) -> Option<Vec<f32>> {
-        let words = parsed.terms.join(" ");
-        if words.chars().filter(|c| c.is_alphanumeric()).count() < 3 {
-            return None;
-        }
+        let words = parsed.picture_words()?;
         if let Some((cached, vector)) = &self.looked_for
             && *cached == words
         {
@@ -1130,6 +1128,30 @@ impl Gyotaku {
             return;
         }
         self.unfold(self.selected, cx);
+    }
+
+    /// Searches for the shots that look like the selected one, by putting
+    /// `like:` and its id in the search box, where it can be added to
+    /// (`like:42 in:discord`) or deleted like anything else typed.
+    fn like(&mut self, _: &Like, _: &mut Window, cx: &mut Context<Self>) {
+        if self.on_panel() {
+            return;
+        }
+        let item = self.detail.as_ref().map_or(self.selected, |d| d.hit);
+        let Some(id) = self.hits.get(item).map(|h| h.id) else {
+            return;
+        };
+        if !self.pictures {
+            self.flash("turn on \"search pictures too\" in settings for this", cx);
+            return;
+        }
+        if !self.index.has_picture(id).unwrap_or(false) {
+            self.flash("this one hasn't been looked at yet", cx);
+            return;
+        }
+        self.detail = None;
+        self.input
+            .update(cx, |input, cx| input.set(format!("like:{id}"), cx));
     }
 
     /// Shows every shot in a tile's burst, right after its first, or folds
@@ -2748,6 +2770,7 @@ impl Render for Gyotaku {
             .on_action(cx.listener(Self::trash))
             .on_action(cx.listener(Self::undo))
             .on_action(cx.listener(Self::similar))
+            .on_action(cx.listener(Self::like))
             .relative()
             .size_full()
             .flex()

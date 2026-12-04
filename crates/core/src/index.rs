@@ -367,6 +367,12 @@ impl Index {
     pub fn find(&self, query: &str, limit: usize) -> Result<Vec<Hit>> {
         let query = Query::parse(query);
         let filters = &query.filters;
+        if let Some(id) = filters.iter().find_map(|f| match f {
+            Filter::Like(id) => Some(*id),
+            _ => None,
+        }) {
+            return self.find_like(id, &query, limit);
+        }
         let (long, short): (Vec<&str>, Vec<&str>) = query
             .terms
             .iter()
@@ -499,6 +505,19 @@ impl Index {
         Ok(rows)
     }
 
+    /// Whether a shot has been looked at, so `like:` has something to go on.
+    pub fn has_picture(&self, id: i64) -> Result<bool> {
+        let found = self
+            .db
+            .query_row(
+                "SELECT 1 FROM pictures WHERE shot_id = ?1",
+                [id],
+                |_| Ok(()),
+            )
+            .optional()?;
+        Ok(found.is_some())
+    }
+
     /// How many shots have a picture vector, for the settings line.
     pub fn pictures_len(&self) -> Result<usize> {
         let n: i64 = self
@@ -515,7 +534,6 @@ impl Index {
     /// with CLIP, and an unrelated one not much less, so a fixed cutoff
     /// either floods or finds nothing. What's kept is what scores close to
     /// the best match, above a floor that unrelated shots rarely reach.
-    /// Scanning every vector is fine at this size: 10,000 shots is 5 MB.
     pub fn find_pictures(
         &self,
         query: &[f32],
@@ -524,49 +542,94 @@ impl Index {
         limit: usize,
     ) -> Result<Vec<Hit>> {
         let filters = Query::parse(text).filters;
+        let mut scored = self.scan_pictures(query, &filters)?;
+        // The best is the best of all, text matches included, so a weak
+        // picture isn't shown only because the strong ones had text too.
+        let best = scored.iter().fold(0f32, |m, s| m.max(s.0));
+        scored.retain(|(score, hit)| *score >= PICTURE_FLOOR && !skip.contains(&hit.id));
+        scored.sort_by(|a, b| b.0.total_cmp(&a.0));
+        Ok(scored
+            .into_iter()
+            .take_while(|(score, _)| *score >= best - PICTURE_MARGIN)
+            .take(limit.min(PICTURE_MOST))
+            .map(|(_, hit)| Hit {
+                picture: true,
+                ..hit
+            })
+            .collect())
+    }
+
+    /// The shots that look most like shot `id`, best first, for `like:`.
+    /// Other filters and words in the query narrow it as usual. Scores
+    /// between pictures depend too much on what they show for a cutoff to
+    /// mean anything (two receipts 0.74, two code editors 0.91), so it's
+    /// simply the nearest ones, down to where nothing is alike any more.
+    /// Empty when the shot hasn't been looked at.
+    fn find_like(&self, id: i64, query: &Query, limit: usize) -> Result<Vec<Hit>> {
+        let packed: Option<Vec<u8>> = self
+            .db
+            .query_row("SELECT vec FROM pictures WHERE shot_id = ?1", [id], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        let Some(like) = packed.as_deref().and_then(unpack) else {
+            return Ok(Vec::new());
+        };
+        let mut scored = self.scan_pictures(&like, &query.filters)?;
+        scored.retain(|(score, hit)| *score >= LIKE_FLOOR && hit.id != id);
+        if !query.terms.is_empty() {
+            let (long, short): (Vec<&str>, Vec<&str>) = query
+                .terms
+                .iter()
+                .map(String::as_str)
+                .partition(|t| t.chars().count() >= 3);
+            let said: HashSet<i64> = self
+                .find_in(false, &long, &short, &query.filters, usize::MAX >> 1)?
+                .into_iter()
+                .map(|h| h.id)
+                .collect();
+            scored.retain(|(_, hit)| said.contains(&hit.id));
+        }
+        scored.sort_by(|a, b| b.0.total_cmp(&a.0));
+        Ok(scored
+            .into_iter()
+            .take(limit.min(LIKE_MOST))
+            .map(|(_, hit)| hit)
+            .collect())
+    }
+
+    /// Every shot with a picture vector that the filters let through, with
+    /// how close it is to `query`. Scanning them all is fine at this size:
+    /// 10,000 shots is 5 MB.
+    fn scan_pictures(&self, query: &[f32], filters: &[Filter]) -> Result<Vec<(f32, Hit)>> {
         let mut sql = String::from(
             "SELECT s.id, s.path, s.mtime, s.width, s.height, s.look,
                     COALESCE(s.burst, s.id), p.vec
              FROM pictures p JOIN shots s ON s.id = p.shot_id WHERE s.width > 0",
         );
         let mut args: Vec<Value> = Vec::new();
-        push_filters(&mut sql, &mut args, &filters);
+        push_filters(&mut sql, &mut args, filters);
         let mut stmt = self.db.prepare_cached(&sql)?;
         let mut scored = Vec::new();
-        let mut best = 0f32;
         let mut rows = stmt.query(params_from_iter(args))?;
         while let Some(r) = rows.next()? {
-            let id: i64 = r.get(0)?;
-            let score = similarity(query, r.get_ref(7)?.as_blob()?);
-            // The best is the best of all, text matches included, so a weak
-            // picture isn't shown only because the strong ones had text too.
-            best = best.max(score);
-            if score < PICTURE_FLOOR || skip.contains(&id) {
-                continue;
-            }
             scored.push((
-                score,
+                similarity(query, r.get_ref(7)?.as_blob()?),
                 Hit {
-                    id,
+                    id: r.get(0)?,
                     path: PathBuf::from(r.get::<_, String>(1)?),
                     mtime: r.get(2)?,
                     width: r.get(3)?,
                     height: r.get(4)?,
                     lines: Vec::new(),
                     near: false,
-                    picture: true,
+                    picture: false,
                     look: r.get::<_, Option<i64>>(5)?.map(|l| l as u64),
                     burst: r.get(6)?,
                 },
             ));
         }
-        scored.sort_by(|a, b| b.0.total_cmp(&a.0));
-        Ok(scored
-            .into_iter()
-            .take_while(|(score, _)| *score >= best - PICTURE_MARGIN)
-            .take(limit.min(PICTURE_MOST))
-            .map(|(_, hit)| hit)
-            .collect())
+        Ok(scored)
     }
 
     /// The lines of one shot that contain any of the query's terms. For a
@@ -598,6 +661,11 @@ const PICTURE_FLOOR: f32 = 0.235;
 const PICTURE_MARGIN: f32 = 0.03;
 const PICTURE_MOST: usize = 12;
 
+// See `find_like`. Below half alike, two screenshots share nothing a person
+// would call similar (a cat photo and a video player score 0.43).
+const LIKE_FLOOR: f32 = 0.5;
+const LIKE_MOST: usize = 24;
+
 /// A unit vector in a quarter of the space: one scale, then every number as
 /// a signed byte of it. Ranking by these keeps 91 to 96% of the top five
 /// that full floats give.
@@ -610,6 +678,15 @@ fn pack(v: &[f32]) -> Vec<u8> {
             .map(|x| (x / scale).round().clamp(-127.0, 127.0) as i8 as u8),
     );
     out
+}
+
+/// A packed vector back as a unit vector, to compare others against.
+fn unpack(packed: &[u8]) -> Option<Vec<f32>> {
+    let (scale, values) = packed.split_first_chunk::<4>()?;
+    let scale = f32::from_le_bytes(*scale);
+    let v: Vec<f32> = values.iter().map(|&b| (b as i8) as f32 * scale).collect();
+    let norm = v.iter().map(|x| x * x).sum::<f32>().sqrt();
+    (norm > 0.0).then(|| v.iter().map(|x| x / norm).collect())
 }
 
 fn similarity(query: &[f32], packed: &[u8]) -> f32 {
@@ -648,6 +725,8 @@ fn push_filters(sql: &mut String, args: &mut Vec<Value>, filters: &[Filter]) {
                 sql.push_str(" AND s.mtime < ?");
                 args.push(Value::Integer(*t));
             }
+            // Not a narrowing: it's what `find` ranks by, see `find_like`.
+            Filter::Like(_) => {}
         }
     }
 }
@@ -940,6 +1019,27 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+
+        // `like:` ranks by how alike two pictures are and leaves itself out.
+        let mut near_cat = axis(0);
+        near_cat[1] = 1.0;
+        let twin = idx
+            .insert(&shot("/shots/twin.png", 400), &[line("meow", 0.1)])
+            .unwrap();
+        idx.set_picture(twin, &near_cat).unwrap();
+        let like =
+            |q: &str| -> Vec<i64> { idx.find(q, 10).unwrap().iter().map(|h| h.id).collect() };
+        // The twin is 0.71 like the cat and like `both`; the map is nothing like it.
+        assert_eq!(like(&format!("like:{cat}")), [twin]);
+        assert_eq!(like(&format!("like:{twin}")).len(), 2);
+        assert_eq!(like(&format!("like:{twin} meow")), [] as [i64; 0]);
+        assert_eq!(like(&format!("like:{cat} meow")), [twin]);
+        assert_eq!(
+            like(&format!("like:{cat} before:1970-01-01")),
+            [] as [i64; 0]
+        );
+        assert!(like("like:99999").is_empty());
+        idx.remove(Path::new("/shots/twin.png")).unwrap();
 
         idx.remove(Path::new("/shots/cat.png")).unwrap();
         assert_eq!(idx.pictures_len().unwrap(), 2);

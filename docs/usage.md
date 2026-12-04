@@ -40,6 +40,7 @@ A word of the form `key:value` with one of the keys below narrows the results by
 | `date:<when>` | Screenshots taken during that time. |
 | `before:<when>` | Screenshots taken before it starts. |
 | `after:<when>` | Screenshots taken from the time it starts onward. `after:2026-08` includes August. |
+| `like:<number>` | Screenshots that look like the one with that number, best first. Written by Ctrl+L on a selected screenshot, see [Pictures](#pictures). |
 
 `<when>` is one of:
 
@@ -82,6 +83,7 @@ Screenshots of the same thing taken close together, like a chat captured a few t
 | Ctrl+Shift+O | Show the file in its folder | Same |
 | Ctrl+, | Open settings | |
 | Ctrl+E | Show or hide the [similar screenshots](#similar-screenshots) folded behind the selected one | |
+| Ctrl+L | Find [screenshots like the selected one](#pictures), with picture search on | |
 | Shift+Arrow keys | Mark a run of screenshots | |
 | Ctrl+Shift+A | Mark every result of the current search | |
 | Ctrl+Delete | Move the marked screenshots, or the selected one, to the trash | Move this screenshot to the trash |
@@ -215,6 +217,8 @@ pictures = true
 - **Older screenshots:** looked at from their thumbnails once the indexer has nothing else to do, a few at a time, and only while the computer is plugged in. A library of 10,000 takes roughly 10 to 20 minutes of one core in total.
 - **Results:** picture matches always come after text matches, are labelled "looks like it", and follow the same filters (`in:`, `date:`). Words under three letters don't search pictures.
 - **Memory:** the window loads the part of the model that reads the query (about 200 MB) on the first search that needs it, and lets it go when the window is hidden.
+
+**Screenshots like this one.** With a screenshot selected, Ctrl+L (Cmd+L on macOS) searches for the ones that look most like it, best first: the other shots of the same app, page or kind of thing. It puts `like:` and the screenshot's number in the search box, so it combines with words and filters (`like:412 in:discord`) and is removed like anything else typed. It needs picture search on, and works for screenshots that have been looked at.
 
 CLIP knows common things well (animals, food, charts, maps, people, code, forms) and is weaker on fine distinctions: "terminal error" can bring up a dark chat window. Exact text in a screenshot is always the better thing to search for. Turning it off stops looking at new screenshots and goes back to text alone; what was already looked at is kept, so turning it back on is instant.
 
