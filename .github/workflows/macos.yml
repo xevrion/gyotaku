@@ -153,8 +153,13 @@ jobs:
           shots="$PWD/tests/fixtures"
           cfg="$HOME/Library/Application Support/gyotaku"
           mkdir -p "$cfg"
-          printf "folders = ['%s']\ntheme = 'dark'\nthreads = 2\n" "$shots" > "$cfg/config.toml"
+          printf "folders = ['%s']\ntheme = 'dark'\nthreads = 2\npictures = true\n" "$shots" > "$cfg/config.toml"
           ./dist/gyotaku/gyotaku index "$shots"
+
+          # Picture search from end to end: bars.png shows a bar chart and
+          # says neither word, so only what it shows can find it.
+          ./dist/gyotaku/gyotaku search bar chart | tee pictures.txt
+          grep -q "bars.png (looks like it)" pictures.txt
 
           ./dist/gyotaku/gyotaku-app >/tmp/gyotaku.log 2>&1 &
           sleep 8
@@ -168,7 +173,16 @@ jobs:
           osascript -e 'tell application "System Events" to keystroke "cores"' || true
           sleep 1
           screencapture -x shots/2-search.png || true
-          osascript -e 'tell application "System Events" to key code 43 using {control down}' || true
+          # The same in the window: five backspaces, then a search that only
+          # the picture can answer, which should show the chart with its
+          # "looks like it" chip.
+          for _ in 1 2 3 4 5; do
+            osascript -e 'tell application "System Events" to key code 51' || true
+          done
+          osascript -e 'tell application "System Events" to keystroke "bar chart"' || true
+          sleep 2
+          screencapture -x shots/2b-pictures.png || true
+          osascript -e 'tell application "System Events" to key code 43 using {command down}' || true
           sleep 1
           screencapture -x shots/3-settings.png || true
 

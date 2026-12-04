@@ -78,6 +78,13 @@ jobs:
         run: |
           ./target/release/gyotaku.exe ocr tests/fixtures/settings.png --threads 2 | tee ocr.txt
           grep -q "cores per screenshot" ocr.txt
+      # Picture search: bars.png shows a bar chart and says neither word, so
+      # ranking it first takes the picture model and its tokenizer both
+      # working.
+      - name: find a picture by what it shows
+        run: |
+          ./target/release/gyotaku.exe picture "bar chart" tests/fixtures/settings.png tests/fixtures/bars.png | tee picture.txt
+          head -1 picture.txt | grep -q "bars.png"
       - name: package
         run: |
           mkdir -p dist/gyotaku
