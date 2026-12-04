@@ -130,6 +130,14 @@ pub struct Gyotaku {
     unfolded: HashSet<i64>,
     /// Stacking similar shots is on in settings.
     grouped: bool,
+    /// Picture search is on: shots are also found by what they show.
+    pub(crate) pictures: bool,
+    /// Its text half, loaded on the first search that needs it and let go
+    /// when the window hides (it's about 200 MB).
+    words: Option<gyotaku_ocr::Words>,
+    /// The last words looked for and their vector, so a refresh or a filter
+    /// added after them doesn't run the model again.
+    looked_for: Option<(String, Vec<f32>)>,
     /// How many shots the query found, folded ones included.
     found: usize,
     /// The lines each hit matched on, looked up the first time its tile is
@@ -310,6 +318,9 @@ impl Gyotaku {
             stacks: HashMap::new(),
             unfolded: HashSet::new(),
             grouped: config.group_similar,
+            pictures: config.pictures,
+            words: None,
+            looked_for: None,
             found: 0,
             matched: HashMap::new(),
             thumb_paths: Vec::new(),
@@ -477,6 +488,7 @@ impl Gyotaku {
         self.stats.report();
         self.thumbs.shrink_to(THUMBS_KEPT_HIDDEN, cx);
         self.full.shrink_to(1, cx);
+        self.words = None;
     }
 
     /// Runs the current query again without resetting where you are.
@@ -532,7 +544,19 @@ impl Gyotaku {
         } else {
             SEARCH_LIMIT
         };
-        let found = self.index.find(&query, limit).unwrap_or_default();
+        let mut found = self.index.find(&query, limit).unwrap_or_default();
+        // What the shots show comes after their text, never before it.
+        if self.pictures
+            && found.len() < limit
+            && let Some(vector) = self.picture_query(&parsed)
+        {
+            let shown: HashSet<i64> = found.iter().map(|h| h.id).collect();
+            found.extend(
+                self.index
+                    .find_pictures(&vector, &query, &shown, limit - found.len())
+                    .unwrap_or_default(),
+            );
+        }
         self.found = found.len();
         self.stack(found);
         self.parsed = parsed;
@@ -544,6 +568,32 @@ impl Gyotaku {
             .map(|h| gyotaku_core::thumb_path(&h.path).unwrap_or_default())
             .collect();
         self.query = query;
+    }
+
+    /// The query's words as a picture model vector, or None when there's
+    /// nothing worth looking for (filters only, a letter or two) or the
+    /// model isn't downloaded yet (the reader does that, never the window).
+    fn picture_query(&mut self, parsed: &Query) -> Option<Vec<f32>> {
+        let words = parsed.terms.join(" ");
+        if words.chars().filter(|c| c.is_alphanumeric()).count() < 3 {
+            return None;
+        }
+        if let Some((cached, vector)) = &self.looked_for
+            && *cached == words
+        {
+            return Some(vector.clone());
+        }
+        if self.words.is_none() {
+            if !gyotaku_ocr::Words::ready() {
+                return None;
+            }
+            self.words = gyotaku_ocr::Words::new()
+                .inspect_err(|e| eprintln!("picture search: {e:#}"))
+                .ok();
+        }
+        let vector = self.words.as_mut()?.embed(&words).ok()?;
+        self.looked_for = Some((words, vector.clone()));
+        Some(vector)
     }
 
     /// Lays results out as tiles: one per burst, led by its first result,
@@ -1535,7 +1585,7 @@ impl Gyotaku {
         let thumb = self.image(&path, Some(&original), window, cx);
         let lines = self.matched_lines(i);
         let hit = &self.hits[i];
-        let (id, near) = (hit.id, hit.near);
+        let (id, near, picture) = (hit.id, hit.near, hit.picture);
         // How many similar shots this tile leads, and whether they're
         // folded behind it. Only the first of a burst says so.
         let similar = self
@@ -1639,8 +1689,18 @@ impl Gyotaku {
         // Found only with look-alike characters folded together, so the
         // word in the picture isn't quite what was typed. Said plainly, so
         // `E0425` turning up for `EO425` is never mistaken for an exact hit.
+        // Found by what it shows rather than by its text, the same way.
         // 5 px in with a 5 px radius, concentric with the tile's 10.
-        if near && self.searching() {
+        let chip = if picture {
+            Some("looks like it")
+        } else if near {
+            Some("near match")
+        } else {
+            None
+        };
+        if let Some(chip) = chip
+            && self.searching()
+        {
             inner = inner.child(
                 div()
                     .absolute()
@@ -1655,7 +1715,7 @@ impl Gyotaku {
                     .text_xs()
                     .text_color(theme.muted)
                     .whitespace_nowrap()
-                    .child("near match"),
+                    .child(chip),
             );
         }
 

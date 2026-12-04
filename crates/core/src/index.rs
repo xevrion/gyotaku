@@ -14,7 +14,7 @@ use crate::{Line, Rect, Shot};
 // so an unknown version gets dropped and rebuilt, but reading everything
 // again takes most of an hour on a big folder, so a version that can be
 // brought forward from the text already stored is, see `init`.
-const SCHEMA: i32 = 3;
+const SCHEMA: i32 = 4;
 
 // The trigram tokenizer indexes every 3 character window, which is what makes
 // "nutsmp" find "donutsmp.net". The flip side is that it cannot match anything
@@ -58,6 +58,16 @@ const BURSTS: &str = "
     CREATE INDEX shots_by_mtime ON shots(mtime);
 ";
 
+// What each shot shows, version 4, as a CLIP vector (see `pack`), for
+// finding shots by what's in them. Only there for shots read while picture
+// search was on; the reader fills in the rest in the background.
+const PICTURES: &str = "
+    CREATE TABLE pictures (
+        shot_id INTEGER PRIMARY KEY REFERENCES shots(id) ON DELETE CASCADE,
+        vec     BLOB NOT NULL
+    );
+";
+
 pub struct Index {
     db: Connection,
 }
@@ -75,6 +85,9 @@ pub struct Hit {
     /// Found only once look-alike characters were treated as one, like `0`
     /// for `O`. These always come after every exact match.
     pub near: bool,
+    /// Found by what the picture shows rather than by its text, see
+    /// `find_pictures`. These come after every text match.
+    pub picture: bool,
     pub look: Option<u64>,
     /// The burst of near-identical shots this one is in, named by the
     /// lowest id in it, or its own id when it's alone (see `burst`).
@@ -112,9 +125,10 @@ impl Index {
         match version {
             SCHEMA => {}
             // Version 1 had everything but the folded text, which can be
-            // made from the text it already has, and version 2 everything
-            // but the bursts, which the reader works out in the background.
-            1 | 2 => {
+            // made from the text it already has, version 2 everything but
+            // the bursts, which the reader works out in the background, and
+            // version 3 everything but the pictures, which start out empty.
+            1..=3 => {
                 if version == 1 {
                     tx.execute_batch(NEAR)?;
                     let mut all = tx.prepare("SELECT rowid, text FROM shots_fts")?;
@@ -126,12 +140,16 @@ impl Index {
                         add.execute(params![r.get::<_, i64>(0)?, fold(&text)])?;
                     }
                 }
-                tx.execute_batch(BURSTS)?;
+                if version <= 2 {
+                    tx.execute_batch(BURSTS)?;
+                }
+                tx.execute_batch(PICTURES)?;
                 tx.pragma_update(None, "user_version", SCHEMA)?;
             }
             _ => {
                 tx.execute_batch(
-                    "DROP TABLE IF EXISTS shots_near;
+                    "DROP TABLE IF EXISTS pictures;
+                     DROP TABLE IF EXISTS shots_near;
                      DROP TABLE IF EXISTS shots_fts;
                      DROP TABLE IF EXISTS lines;
                      DROP TABLE IF EXISTS shots;",
@@ -139,6 +157,7 @@ impl Index {
                 tx.execute_batch(TABLES)?;
                 tx.execute_batch(NEAR)?;
                 tx.execute_batch(BURSTS)?;
+                tx.execute_batch(PICTURES)?;
                 tx.pragma_update(None, "user_version", SCHEMA)?;
             }
         }
@@ -424,27 +443,7 @@ impl Index {
             sql.push_str(" AND f.text LIKE ? ESCAPE '\\'");
             args.push(Value::Text(format!("%{}%", escape_like(t))));
         }
-        for f in filters {
-            match f {
-                // A folder starting with the name, followed by a separator
-                // somewhere later, so it's a folder on the way to the file
-                // and not the file's own name. LIKE ignores case (ASCII only).
-                Filter::In(name) => {
-                    let name = escape_like(name);
-                    sql.push_str(" AND (s.path LIKE ? ESCAPE '\\' OR s.path LIKE ? ESCAPE '\\')");
-                    args.push(Value::Text(format!("%/{name}%/%")));
-                    args.push(Value::Text(format!("%\\\\{name}%\\\\%")));
-                }
-                Filter::Since(t) => {
-                    sql.push_str(" AND s.mtime >= ?");
-                    args.push(Value::Integer(*t));
-                }
-                Filter::Until(t) => {
-                    sql.push_str(" AND s.mtime < ?");
-                    args.push(Value::Integer(*t));
-                }
-            }
-        }
+        push_filters(&mut sql, &mut args, filters);
 
         sql.push_str(&if long.is_empty() {
             " ORDER BY s.mtime DESC".to_string()
@@ -465,12 +464,109 @@ impl Index {
                     height: r.get(4)?,
                     lines: Vec::new(),
                     near: false,
+                    picture: false,
                     look: r.get::<_, Option<i64>>(5)?.map(|l| l as u64),
                     burst: r.get(6)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(hits)
+    }
+
+    /// Stores what a shot shows, as a unit vector from the picture model.
+    pub fn set_picture(&mut self, id: i64, vector: &[f32]) -> Result<()> {
+        let tx = self.write()?;
+        tx.execute(
+            "INSERT OR REPLACE INTO pictures (shot_id, vec) VALUES (?1, ?2)",
+            params![id, pack(vector)],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Shots that can be shown but have no picture vector yet, newest
+    /// first, for the reader to fill in when it has nothing else to do.
+    pub fn without_picture(&self, limit: usize) -> Result<Vec<(i64, PathBuf)>> {
+        let mut stmt = self.db.prepare_cached(
+            "SELECT s.id, s.path FROM shots s LEFT JOIN pictures p ON p.shot_id = s.id
+             WHERE p.shot_id IS NULL AND s.width > 0 ORDER BY s.mtime DESC LIMIT ?1",
+        )?;
+        let rows = stmt
+            .query_map([limit as i64], |r| {
+                Ok((r.get(0)?, PathBuf::from(r.get::<_, String>(1)?)))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
+    }
+
+    /// How many shots have a picture vector, for the settings line.
+    pub fn pictures_len(&self) -> Result<usize> {
+        let n: i64 = self
+            .db
+            .query_row("SELECT count(*) FROM pictures", [], |r| r.get(0))?;
+        Ok(n as usize)
+    }
+
+    /// Shots that look like `query` (a unit vector from the same model's
+    /// text side), best first, leaving out `skip` (the text matches already
+    /// shown). The query's filters apply as they do to text.
+    ///
+    /// A text and a picture of the same thing only score around 0.25 to 0.3
+    /// with CLIP, and an unrelated one not much less, so a fixed cutoff
+    /// either floods or finds nothing. What's kept is what scores close to
+    /// the best match, above a floor that unrelated shots rarely reach.
+    /// Scanning every vector is fine at this size: 10,000 shots is 5 MB.
+    pub fn find_pictures(
+        &self,
+        query: &[f32],
+        text: &str,
+        skip: &HashSet<i64>,
+        limit: usize,
+    ) -> Result<Vec<Hit>> {
+        let filters = Query::parse(text).filters;
+        let mut sql = String::from(
+            "SELECT s.id, s.path, s.mtime, s.width, s.height, s.look,
+                    COALESCE(s.burst, s.id), p.vec
+             FROM pictures p JOIN shots s ON s.id = p.shot_id WHERE s.width > 0",
+        );
+        let mut args: Vec<Value> = Vec::new();
+        push_filters(&mut sql, &mut args, &filters);
+        let mut stmt = self.db.prepare_cached(&sql)?;
+        let mut scored = Vec::new();
+        let mut best = 0f32;
+        let mut rows = stmt.query(params_from_iter(args))?;
+        while let Some(r) = rows.next()? {
+            let id: i64 = r.get(0)?;
+            let score = similarity(query, r.get_ref(7)?.as_blob()?);
+            // The best is the best of all, text matches included, so a weak
+            // picture isn't shown only because the strong ones had text too.
+            best = best.max(score);
+            if score < PICTURE_FLOOR || skip.contains(&id) {
+                continue;
+            }
+            scored.push((
+                score,
+                Hit {
+                    id,
+                    path: PathBuf::from(r.get::<_, String>(1)?),
+                    mtime: r.get(2)?,
+                    width: r.get(3)?,
+                    height: r.get(4)?,
+                    lines: Vec::new(),
+                    near: false,
+                    picture: true,
+                    look: r.get::<_, Option<i64>>(5)?.map(|l| l as u64),
+                    burst: r.get(6)?,
+                },
+            ));
+        }
+        scored.sort_by(|a, b| b.0.total_cmp(&a.0));
+        Ok(scored
+            .into_iter()
+            .take_while(|(score, _)| *score >= best - PICTURE_MARGIN)
+            .take(limit.min(PICTURE_MOST))
+            .map(|(_, hit)| hit)
+            .collect())
     }
 
     /// The lines of one shot that contain any of the query's terms. For a
@@ -493,6 +589,66 @@ impl Index {
 
     pub fn lines(&self, shot_id: i64) -> Result<Vec<Line>> {
         read_lines(&self.db, shot_id)
+    }
+}
+
+// See `find_pictures`. Tuned on 21 labelled queries over 33 made-up
+// screenshots, notes.md. Past a dozen, the rest are mostly lookalikes.
+const PICTURE_FLOOR: f32 = 0.235;
+const PICTURE_MARGIN: f32 = 0.03;
+const PICTURE_MOST: usize = 12;
+
+/// A unit vector in a quarter of the space: one scale, then every number as
+/// a signed byte of it. Ranking by these keeps 91 to 96% of the top five
+/// that full floats give.
+fn pack(v: &[f32]) -> Vec<u8> {
+    let scale = v.iter().fold(0f32, |m, x| m.max(x.abs())).max(f32::EPSILON) / 127.0;
+    let mut out = Vec::with_capacity(4 + v.len());
+    out.extend_from_slice(&scale.to_le_bytes());
+    out.extend(
+        v.iter()
+            .map(|x| (x / scale).round().clamp(-127.0, 127.0) as i8 as u8),
+    );
+    out
+}
+
+fn similarity(query: &[f32], packed: &[u8]) -> f32 {
+    let Some((scale, values)) = packed.split_first_chunk::<4>() else {
+        return 0.0;
+    };
+    if values.len() != query.len() {
+        return 0.0;
+    }
+    let dot: f32 = query
+        .iter()
+        .zip(values)
+        .map(|(q, &v)| q * (v as i8) as f32)
+        .sum();
+    dot * f32::from_le_bytes(*scale)
+}
+
+/// Narrows a query on `shots s` to what the filters let through.
+fn push_filters(sql: &mut String, args: &mut Vec<Value>, filters: &[Filter]) {
+    for f in filters {
+        match f {
+            // A folder starting with the name, followed by a separator
+            // somewhere later, so it's a folder on the way to the file
+            // and not the file's own name. LIKE ignores case (ASCII only).
+            Filter::In(name) => {
+                let name = escape_like(name);
+                sql.push_str(" AND (s.path LIKE ? ESCAPE '\\' OR s.path LIKE ? ESCAPE '\\')");
+                args.push(Value::Text(format!("%/{name}%/%")));
+                args.push(Value::Text(format!("%\\\\{name}%\\\\%")));
+            }
+            Filter::Since(t) => {
+                sql.push_str(" AND s.mtime >= ?");
+                args.push(Value::Integer(*t));
+            }
+            Filter::Until(t) => {
+                sql.push_str(" AND s.mtime < ?");
+                args.push(Value::Integer(*t));
+            }
+        }
     }
 }
 
@@ -729,6 +885,67 @@ mod tests {
             height: 1428,
             look: None,
         }
+    }
+
+    fn axis(i: usize) -> Vec<f32> {
+        let mut v = vec![0.0; 512];
+        v[i] = 1.0;
+        v
+    }
+
+    #[test]
+    fn packed_vectors_keep_their_direction() {
+        let v: Vec<f32> = (0..512)
+            .map(|i| ((i * 37 % 101) as f32 - 50.0) / 400.0)
+            .collect();
+        let norm = v.iter().map(|x| x * x).sum::<f32>().sqrt();
+        let v: Vec<f32> = v.iter().map(|x| x / norm).collect();
+        let same = similarity(&v, &pack(&v));
+        assert!((same - 1.0).abs() < 0.01, "{same}");
+        assert!(similarity(&axis(0), &pack(&axis(1))).abs() < 1e-6);
+        // Garbage in the table (a cut-off write, a newer model's size) scores nothing.
+        assert_eq!(similarity(&v, &[1, 2, 3]), 0.0);
+        assert_eq!(similarity(&v, &pack(&v[..256])), 0.0);
+    }
+
+    #[test]
+    fn pictures_are_found_after_text_and_go_with_their_shot() {
+        let mut idx = Index::open_in_memory().unwrap();
+        let cat = idx.insert(&shot("/shots/cat.png", 100), &[]).unwrap();
+        let map = idx.insert(&shot("/shots/map.png", 200), &[]).unwrap();
+        let both = idx.insert(&shot("/shots/both.png", 300), &[]).unwrap();
+        assert_eq!(idx.without_picture(10).unwrap().len(), 3);
+
+        let mut q = axis(0);
+        q[1] = 0.3;
+        idx.set_picture(cat, &axis(0)).unwrap();
+        idx.set_picture(map, &axis(2)).unwrap();
+        idx.set_picture(both, &axis(1)).unwrap();
+        assert!(idx.without_picture(10).unwrap().is_empty());
+        assert_eq!(idx.pictures_len().unwrap(), 3);
+
+        // The cat scores 1, the shot only a little like it 0.3, the map 0.
+        let found = idx.find_pictures(&q, "", &HashSet::new(), 10).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].id, cat);
+        assert!(found[0].picture);
+
+        // Already shown as a text match, so not again.
+        let skip = HashSet::from([cat]);
+        assert!(idx.find_pictures(&q, "", &skip, 10).unwrap().is_empty());
+
+        // Filters narrow pictures like they narrow text.
+        assert!(
+            idx.find_pictures(&q, "after:2099-01-01", &HashSet::new(), 10)
+                .unwrap()
+                .is_empty()
+        );
+
+        idx.remove(Path::new("/shots/cat.png")).unwrap();
+        assert_eq!(idx.pictures_len().unwrap(), 2);
+        // Read again, a shot gets a new row and needs its picture again.
+        idx.insert(&shot("/shots/map.png", 201), &[]).unwrap();
+        assert_eq!(idx.without_picture(10).unwrap().len(), 1);
     }
 
     fn sample() -> Index {
@@ -1220,6 +1437,11 @@ mod tests {
         assert_eq!(
             idx.unsettled(10).unwrap(),
             [(7, PathBuf::from("/shots/old.png"), false)]
+        );
+        // And its picture, for when picture search is turned on.
+        assert_eq!(
+            idx.without_picture(10).unwrap(),
+            [(7, PathBuf::from("/shots/old.png"))]
         );
         drop(idx);
         // And opening it again leaves it be.

@@ -126,6 +126,7 @@ Open settings with Ctrl+,.
 | Pause reading | Off by default. Stops reading screenshots, old and new, until it is turned off again; everything already read stays searchable, and screenshots taken meanwhile are read first on resuming. Also in the tray menu on Windows and the menu bar on macOS. Stored as `paused` in the config. |
 | Save copied images | Off by default. Saves every image copied to the clipboard into its own folder, so images that were never saved anywhere become searchable. See [Copied images](#copied-images). |
 | Read Devanagari | Off by default. Also reads Hindi, Marathi, Nepali and other text in Devanagari. See [Other scripts](#other-scripts). |
+| Search pictures too | Off by default. Also finds screenshots by what they show ("cat", "map", "receipt"), not only by their text. See [Pictures](#pictures). Stored as `pictures` in the config. |
 | Cores per screenshot | Number of CPU cores used to read a single screenshot. Higher values are faster; lower values leave more capacity for other work. Indexing always runs at idle priority. |
 | Thumbnail cache | Clears cached thumbnails. They are regenerated on demand. |
 | Shortcuts | Lists every keyboard shortcut. Select a command and press Enter, then press the new keys; Escape cancels and Delete restores the default. New keys must include Ctrl, Alt or Super (or be a function key) and must not already be in use. Navigation keys (Escape, Enter, arrows, Page Up and Page Down, Shift+arrows) are fixed. |
@@ -200,6 +201,24 @@ It applies to screenshots read from then on. Screenshots read before keep the te
 Lines that the default reader already read with confidence, and that contain no Devanagari, are never read twice, so the extra cost depends on the screenshot. On 25 screenshots with no Devanagari in them, about a quarter of lines were read a second time. See [Performance](performance.md#other-scripts).
 
 To check a single image: `gyotaku ocr --script devanagari path/to/screenshot.png`.
+
+## Pictures
+
+With **Search pictures too** enabled, a search also finds screenshots by what is in them: `cat` finds the one with a cat in it even when no text says so. It uses OpenAI's CLIP ViT-B/32 model, running on the CPU. In `config.toml` this is:
+
+```toml
+pictures = true
+```
+
+- **Download:** enabling it downloads the model the first time, 153 MB, from this repository's releases with Hugging Face as a fallback, each file checked against a pinned SHA-256.
+- **New screenshots:** each one is looked at right after its text is read, which adds about 60 ms.
+- **Older screenshots:** looked at from their thumbnails once the indexer has nothing else to do, a few at a time, and only while the computer is plugged in. A library of 10,000 takes roughly 10 to 20 minutes of one core in total.
+- **Results:** picture matches always come after text matches, are labelled "looks like it", and follow the same filters (`in:`, `date:`). Words under three letters don't search pictures.
+- **Memory:** the window loads the part of the model that reads the query (about 200 MB) on the first search that needs it, and lets it go when the window is hidden.
+
+CLIP knows common things well (animals, food, charts, maps, people, code, forms) and is weaker on fine distinctions: "terminal error" can bring up a dark chat window. Exact text in a screenshot is always the better thing to search for. Turning it off stops looking at new screenshots and goes back to text alone; what was already looked at is kept, so turning it back on is instant.
+
+To score a few images against a query by hand: `gyotaku picture "a cat" one.png two.png`.
 
 ## Command-line interface
 

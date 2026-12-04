@@ -134,6 +134,15 @@ pub fn run(fixed: Option<Vec<PathBuf>>, threads: Option<usize>) -> Result<()> {
             return Err(e);
         }
     };
+    let mut indexer = indexer;
+    let mut pictures_now = follow_config && config.pictures;
+    if pictures_now {
+        status::set("getting the picture reader ready, the first time this downloads 153 MB");
+        if let Err(e) = indexer.set_pictures(true) {
+            eprintln!("couldn't get the picture reader ready: {e:#}");
+            pictures_now = false;
+        }
+    }
     // Folders given by hand mean the config isn't followed, the clipboard
     // setting included. Followed, this makes the clipboard folder before it's
     // watched.
@@ -183,6 +192,8 @@ pub fn run(fixed: Option<Vec<PathBuf>>, threads: Option<usize>) -> Result<()> {
     let mut caught_up = backlog.is_empty();
     // Shots read before bursts existed may still need theirs worked out.
     let mut settling = true;
+    // And shots read before picture search was on, their pictures.
+    let mut picturing = pictures_now;
     let mut power = Power::default();
     // How far through the backlog, for the window: (done, of).
     let mut progress = (0, backlog.len());
@@ -229,7 +240,7 @@ pub fn run(fixed: Option<Vec<PathBuf>>, threads: Option<usize>) -> Result<()> {
             }
         };
         // Block for as long as there is nothing else to do.
-        let working = !paused && (!backlog.is_empty() || settling);
+        let working = !paused && (!backlog.is_empty() || settling || picturing);
         let wait = if reading_it_again {
             Duration::ZERO
         } else if !w.pending.is_empty() || !w.leaving.is_empty() {
@@ -323,6 +334,27 @@ pub fn run(fixed: Option<Vec<PathBuf>>, threads: Option<usize>) -> Result<()> {
                         eprintln!("couldn't change the reader: {e:#}");
                         status::set(&format!("couldn't get that script's reader: {e:#}"));
                     }
+                }
+            }
+            if follow_config && config.pictures != pictures_now {
+                if config.pictures {
+                    status::set(
+                        "getting the picture reader ready, the first time this downloads 153 MB",
+                    );
+                }
+                match w.indexer.set_pictures(config.pictures) {
+                    Ok(()) => {
+                        pictures_now = config.pictures;
+                        picturing = pictures_now;
+                        eprintln!("picture search {}", if pictures_now { "on" } else { "off" });
+                    }
+                    Err(e) => {
+                        eprintln!("couldn't get the picture reader ready: {e:#}");
+                        status::set(&format!("couldn't get the picture reader ready: {e:#}"));
+                    }
+                }
+                if caught_up || paused {
+                    status::set(&rest_status(paused, backlog.len(), &denied));
                 }
             }
             w.folders = folders;
@@ -433,11 +465,26 @@ pub fn run(fixed: Option<Vec<PathBuf>>, threads: Option<usize>) -> Result<()> {
                 }
             };
         }
+
+        // Then, plugged in only, what the older shots show, a few at a time
+        // (about 60 ms each), so a new screenshot never waits long.
+        if backlog.is_empty() && !settling && picturing && !paused && !power.on_battery() {
+            picturing = match w.indexer.picture_some(PICTURE_BATCH) {
+                Ok(n) => n > 0,
+                Err(e) => {
+                    eprintln!("looking at older screenshots: {e:#}");
+                    false
+                }
+            };
+        }
     }
 }
 
 // About 50 thumbnails decoded and compared, well under a second.
 const SETTLE_BATCH: usize = 50;
+
+// About half a second of looking at pictures.
+const PICTURE_BATCH: usize = 8;
 
 /// One watcher at a time. A second would read every new screenshot again and
 /// fight the first over the index, so it just leaves. The lock is held for

@@ -92,6 +92,44 @@ pub const DEVANAGARI: Model = Model {
     sha256: "d6f0a906580e3fa6b324a318718f1f31f268b6ea8ef985f91c2012a37f52c91e",
 };
 
+// OpenAI's CLIP ViT-B/32 (MIT), quantized to int8 and exported to onnx by
+// Xenova, pinned to one commit. Downloaded only once picture search is on.
+macro_rules! clip {
+    ($mirror:literal, $hf:literal) => {
+        &[
+            concat!(
+                "https://github.com/xevrion/gyotaku/releases/download/models-v1/",
+                $mirror
+            ),
+            concat!(
+                "https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/6b7c523703ae26e39be4b03774966f8571c7f523/",
+                $hf
+            ),
+        ]
+    };
+}
+
+pub const CLIP_VISION: Model = Model {
+    file: "clip-vit-b32-vision-int8.onnx",
+    urls: clip!(
+        "clip-vit-b32-vision-int8.onnx",
+        "onnx/vision_model_int8.onnx"
+    ),
+    sha256: "0ab0c1b3ace708e539633af1744d5a95247fe4e14d3e08ff197ef82a6cb9bd93",
+};
+
+pub const CLIP_TEXT: Model = Model {
+    file: "clip-vit-b32-text-int8.onnx",
+    urls: clip!("clip-vit-b32-text-int8.onnx", "onnx/text_model_int8.onnx"),
+    sha256: "18845f2ccc35223bb7fec403383a131154b11ac0918df25cf51986df5efd3a21",
+};
+
+pub const CLIP_MERGES: Model = Model {
+    file: "clip-vit-b32-merges.txt",
+    urls: clip!("clip-vit-b32-merges.txt", "merges.txt"),
+    sha256: "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a",
+};
+
 /// ONNX Runtime itself: Microsoft's official build, fetched on first use like
 /// the models. The Linux one is built against glibc 2.27 and GCC 5's
 /// libstdc++, so it loads on anything from Ubuntu 18.04 and Debian 10 on. The
@@ -173,6 +211,11 @@ const RUNTIME: Option<Runtime> = None;
 
 pub fn models_dir() -> Result<PathBuf> {
     Ok(gyotaku_core::data_dir()?.join("models"))
+}
+
+/// Whether the model is already downloaded, without fetching it.
+pub fn present(model: &Model) -> bool {
+    models_dir().is_ok_and(|dir| dir.join(model.file).is_file())
 }
 
 /// Returns the path to the model, downloading it first if it isn't there yet.
