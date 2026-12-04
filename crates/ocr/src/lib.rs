@@ -3,6 +3,7 @@
 
 mod det;
 mod models;
+mod picture;
 mod rec;
 
 use std::path::Path;
@@ -14,6 +15,7 @@ use image::RgbImage;
 use ort::session::{Session, builder::GraphOptimizationLevel};
 
 pub use models::{Download, models_dir, watch_downloads};
+pub use picture::{DIM as PICTURE_DIM, Pictures, Words};
 
 // Lines the recognizer isn't at least this sure about are mostly icons read as
 // letters. Paddle's default.

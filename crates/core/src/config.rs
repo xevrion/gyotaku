@@ -45,6 +45,11 @@ pub struct Config {
     /// The fixed-size palette remains the default.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub dynamic_window_size: bool,
+    /// Screenshots can also be found by what they show ("cat", "map"), not
+    /// only by their text. Needs a model download of its own and some more
+    /// reading per screenshot, so it's off unless asked for.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub pictures: bool,
     /// Reading waits until this is turned off again: the screenshots taken
     /// meanwhile queue up, and what's already read stays searchable.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -67,6 +72,7 @@ impl Default for Config {
             scripts: Vec::new(),
             group_similar: true,
             dynamic_window_size: false,
+            pictures: false,
             paused: false,
             keys: BTreeMap::new(),
         }
@@ -251,6 +257,7 @@ mod tests {
             scripts: vec!["devanagari".into()],
             group_similar: false,
             dynamic_window_size: true,
+            pictures: true,
             paused: true,
             keys: BTreeMap::from([("trash".into(), "ctrl-backspace".into())]),
         };

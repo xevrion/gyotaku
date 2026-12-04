@@ -162,6 +162,15 @@ jobs:
         run: |
           ./target/ci/gyotaku ocr tests/fixtures/settings.png --threads 2 | tee ocr.txt
           grep -q "cores per screenshot" ocr.txt
+      # Picture search: bars.png shows a bar chart and says neither word, so
+      # ranking it first takes the picture model and its tokenizer both
+      # working. A 153 MB download, so on one distro only.
+      - name: find a picture by what it shows
+        if: matrix.name == 'ubuntu 22.04'
+        shell: bash
+        run: |
+          ./target/ci/gyotaku picture "bar chart" tests/fixtures/settings.png tests/fixtures/bars.png | tee picture.txt
+          head -1 picture.txt | grep -q "bars.png"
 
   # The one check branch protection requires. A job skipped by its `if`
   # reports under its unexpanded name, so requiring the distro jobs directly

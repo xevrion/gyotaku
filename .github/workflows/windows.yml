@@ -78,6 +78,13 @@ jobs:
         run: |
           ./target/release/gyotaku.exe ocr tests/fixtures/settings.png --threads 2 | tee ocr.txt
           grep -q "cores per screenshot" ocr.txt
+      # Picture search: bars.png shows a bar chart and says neither word, so
+      # ranking it first takes the picture model and its tokenizer both
+      # working.
+      - name: find a picture by what it shows
+        run: |
+          ./target/release/gyotaku.exe picture "bar chart" tests/fixtures/settings.png tests/fixtures/bars.png | tee picture.txt
+          head -1 picture.txt | grep -q "bars.png"
       - name: package
         run: |
           mkdir -p dist/gyotaku
@@ -169,6 +176,29 @@ jobs:
           Get-Content (Join-Path $data 'watch.log') -ErrorAction SilentlyContinue
           if (-not $readEarly) { throw 'a folder added while the reader was starting was never read' }
           if (-not $readLate) { throw 'a folder added while the reader was running was never read' }
+
+          # An image that's copied and never saved, the way Win+Shift+S
+          # leaves one: with the setting on, the reader should keep it. A
+          # resized fixture, so it isn't a picture gyotaku already has, put
+          # on the real clipboard from a single-threaded apartment, which
+          # the clipboard needs.
+          $copies = Join-Path $env:RUNNER_TEMP 'copied'
+          $quoted = (@($shots, $early, $late) | ForEach-Object { "'$_'" }) -join ', '
+          "folders = [$quoted]`ntheme = 'dark'`nthreads = 2`nclipboard = true`nclipboard_folder = '$copies'" | Set-Content "$toml.tmp"
+          [System.IO.File]::Move("$toml.tmp", $toml, $true)
+          Start-Sleep -Seconds 3
+          $fixture = (Resolve-Path tests\fixtures\bars.png).Path
+          powershell.exe -STA -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms, System.Drawing; `$full = [System.Drawing.Image]::FromFile('$fixture'); `$small = New-Object System.Drawing.Bitmap `$full, 450, 280; [System.Windows.Forms.Clipboard]::SetImage(`$small)"
+          # The copy itself has to work too: a watcher that opens the
+          # clipboard too eagerly makes SetImage fail in the app that copied.
+          if ($LASTEXITCODE -ne 0) { throw 'copying an image failed while gyotaku was watching the clipboard' }
+          $kept = $false
+          foreach ($i in 1..20) {
+            if (Get-ChildItem $copies -Filter *.png -ErrorAction SilentlyContinue) { $kept = $true; break }
+            Start-Sleep -Seconds 1
+          }
+          Get-ChildItem $copies -ErrorAction SilentlyContinue
+          if (-not $kept) { Get-Content (Join-Path $data 'watch.log') -ErrorAction SilentlyContinue; throw "a copied image wasn't saved" }
 
           # The window was opened before anything was searchable; summoning
           # it again shows the grid.

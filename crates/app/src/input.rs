@@ -62,6 +62,15 @@ impl TextInput {
         cx.notify();
     }
 
+    /// Replaces what's typed, with the cursor at the end.
+    pub fn set(&mut self, text: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.content = text.into();
+        self.selected_range = self.content.len()..self.content.len();
+        self.marked_range = None;
+        cx.emit(Changed);
+        cx.notify();
+    }
+
     fn select_all(&mut self, _: &SelectAll, _: &mut Window, cx: &mut Context<Self>) {
         self.move_to(0, cx);
         self.select_to(self.content.len(), cx)

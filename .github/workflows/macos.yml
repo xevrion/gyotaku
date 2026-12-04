@@ -153,8 +153,14 @@ jobs:
           shots="$PWD/tests/fixtures"
           cfg="$HOME/Library/Application Support/gyotaku"
           mkdir -p "$cfg"
-          printf "folders = ['%s']\ntheme = 'dark'\nthreads = 2\n" "$shots" > "$cfg/config.toml"
+          copies="$RUNNER_TEMP/copied"
+          printf "folders = ['%s']\ntheme = 'dark'\nthreads = 2\nclipboard = true\nclipboard_folder = '%s'\npictures = true\n" "$shots" "$copies" > "$cfg/config.toml"
           ./dist/gyotaku/gyotaku index "$shots"
+
+          # Picture search from end to end: bars.png shows a bar chart and
+          # says neither word, so only what it shows can find it.
+          ./dist/gyotaku/gyotaku search bar chart | tee pictures.txt
+          grep -q "bars.png (looks like it)" pictures.txt
 
           ./dist/gyotaku/gyotaku-app >/tmp/gyotaku.log 2>&1 &
           sleep 8
@@ -168,9 +174,29 @@ jobs:
           osascript -e 'tell application "System Events" to keystroke "cores"' || true
           sleep 1
           screencapture -x shots/2-search.png || true
-          osascript -e 'tell application "System Events" to key code 43 using {control down}' || true
+          # The same in the window: five backspaces, then a search that only
+          # the picture can answer, which should show the chart with its
+          # "looks like it" chip.
+          for _ in 1 2 3 4 5; do
+            osascript -e 'tell application "System Events" to key code 51' || true
+          done
+          osascript -e 'tell application "System Events" to keystroke "bar chart"' || true
+          sleep 2
+          screencapture -x shots/2b-pictures.png || true
+          # Cmd+L on that tile searches for shots that look like it, which
+          # puts `like:` and its id in the box and shows the other fixture.
+          osascript -e 'tell application "System Events" to keystroke "l" using {command down}' || true
+          sleep 2
+          screencapture -x shots/2c-like.png || true
+          osascript -e 'tell application "System Events" to key code 43 using {command down}' || true
           sleep 1
           screencapture -x shots/3-settings.png || true
+          # Down to the reading rows, where the picture search switch is.
+          for _ in 1 2 3 4 5 6 7 8 9 10; do
+            osascript -e 'tell application "System Events" to key code 125' || true
+          done
+          sleep 1
+          screencapture -x shots/3b-settings-reading.png || true
 
           # The summon key does this knock, which needs no keyboard permissions.
           sock="${TMPDIR:-/tmp/}gyotaku-$(id -u).sock"
@@ -203,6 +229,19 @@ jobs:
           sleep 2
           screencapture -x shots/7-reopened.png
           [ "$(pgrep -x gyotaku-app)" = "$first" ] || { echo "::error::a second launch didn't hand over to the running copy"; exit 1; }
+
+          # An image that's copied and never saved, the way Ctrl+Cmd+Shift+4
+          # leaves one: the reader should notice within a poll or two and
+          # keep it. A resized fixture, so it isn't a picture gyotaku already
+          # has, put on the real pasteboard through AppKit.
+          sips -z 280 450 tests/fixtures/bars.png --out "$RUNNER_TEMP/copy.png" >/dev/null
+          osascript -l JavaScript -e "ObjC.import('AppKit'); var pb = \$.NSPasteboard.generalPasteboard; pb.clearContents; pb.setDataForType(\$.NSData.dataWithContentsOfFile('$RUNNER_TEMP/copy.png'), 'public.png')"
+          for _ in $(seq 1 20); do
+            ls "$copies"/*.png >/dev/null 2>&1 && break
+            sleep 1
+          done
+          ls -l "$copies" || true
+          ls "$copies"/*.png >/dev/null 2>&1 || { echo "::error::a copied image wasn't saved"; pgrep -lx gyotaku || true; cat /tmp/gyotaku.log; exit 1; }
 
           kill $(pgrep -x gyotaku-app) || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -61,6 +61,7 @@ enum Row {
     Clipboard,
     /// An extra writing system to read, by its place in `Script::ALL`.
     Script(usize),
+    Pictures,
     Threads,
     ClearThumbs,
     Support,
@@ -89,7 +90,13 @@ impl Settings {
             Row::Clipboard,
         ]);
         rows.extend((0..Script::ALL.len()).map(Row::Script));
-        rows.extend([Row::Threads, Row::ClearThumbs, Row::Support, Row::Updates]);
+        rows.extend([
+            Row::Pictures,
+            Row::Threads,
+            Row::ClearThumbs,
+            Row::Support,
+            Row::Updates,
+        ]);
         rows.extend((0..SHORTCUTS.len()).map(Row::Shortcut));
         // Linux users bind the summon key in their desktop's settings; the
         // other two have the app register it directly, so it lives here.
@@ -277,6 +284,7 @@ impl Gyotaku {
                             Some(Row::Pause) => self.set_paused(forward, cx),
                             Some(Row::Clipboard) => self.set_clipboard(forward, cx),
                             Some(Row::Script(i)) => self.set_script(i, forward, cx),
+                            Some(Row::Pictures) => self.set_pictures(forward, cx),
                             Some(Row::Similar) => self.set_grouped(forward, cx),
                             _ => {}
                         }
@@ -299,6 +307,10 @@ impl Gyotaku {
                         Some(Row::Script(i)) => {
                             let on = s.config.scripts().contains(&Script::ALL[i]);
                             self.set_script(i, !on, cx)
+                        }
+                        Some(Row::Pictures) => {
+                            let on = s.config.pictures;
+                            self.set_pictures(!on, cx)
                         }
                         Some(Row::Similar) => {
                             let on = s.config.group_similar;
@@ -637,6 +649,20 @@ impl Gyotaku {
             return;
         }
         config.set_script(script, on);
+        self.save(config, cx);
+    }
+
+    /// The reader follows the config: on, it downloads the picture model
+    /// and looks over every shot while idle and plugged in; off, nothing
+    /// new is looked at and searches go back to text alone.
+    fn set_pictures(&mut self, on: bool, cx: &mut Context<Self>) {
+        let mut config = self.current_config();
+        if config.pictures == on {
+            return;
+        }
+        config.pictures = on;
+        self.pictures = on;
+        self.refresh(cx);
         self.save(config, cx);
     }
 
@@ -1095,6 +1121,24 @@ impl Gyotaku {
                                 .child(div().text_xs().text_color(theme.muted).child(detail)),
                         )
                         .child(switch(("script", i), on, theme))
+                        .into_any_element()
+                }
+                Row::Pictures => {
+                    let detail = if config.pictures {
+                        "finds shots by what's in them too, like \"cat\" or \"map\", after the text matches"
+                    } else {
+                        "find shots by what's in them, not only their text. a 153 MB download, read while plugged in"
+                    };
+                    self.row(ix, selected, theme, cx, Some(Key::Enter))
+                        .child(
+                            div()
+                                .flex_1()
+                                .flex()
+                                .flex_col()
+                                .child("search pictures too")
+                                .child(div().text_xs().text_color(theme.muted).child(detail)),
+                        )
+                        .child(switch("pictures", config.pictures, theme))
                         .into_any_element()
                 }
                 Row::Threads => {

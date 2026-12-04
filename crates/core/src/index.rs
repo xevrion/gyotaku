@@ -7,14 +7,14 @@ use rusqlite::{
 };
 
 use crate::burst::{Likeness, Shape, WINDOW, alike};
-use crate::query::{Filter, Query};
+use crate::query::{Filter, Kind, Query};
 use crate::{Line, Rect, Shot};
 
 // Bump this whenever the tables change. The index is a cache of OCR output,
 // so an unknown version gets dropped and rebuilt, but reading everything
 // again takes most of an hour on a big folder, so a version that can be
 // brought forward from the text already stored is, see `init`.
-const SCHEMA: i32 = 3;
+const SCHEMA: i32 = 4;
 
 // The trigram tokenizer indexes every 3 character window, which is what makes
 // "nutsmp" find "donutsmp.net". The flip side is that it cannot match anything
@@ -58,6 +58,20 @@ const BURSTS: &str = "
     CREATE INDEX shots_by_mtime ON shots(mtime);
 ";
 
+// What each shot shows, version 4, as a CLIP vector (see `pack`), for
+// finding shots by what's in them. Only there for shots read while picture
+// search was on; the reader fills in the rest in the background.
+//
+// And `has`, what each shot's text holds (links, email addresses, see
+// `links`), which is worked out from the text already stored.
+const PICTURES: &str = "
+    CREATE TABLE pictures (
+        shot_id INTEGER PRIMARY KEY REFERENCES shots(id) ON DELETE CASCADE,
+        vec     BLOB NOT NULL
+    );
+    ALTER TABLE shots ADD COLUMN has INTEGER NOT NULL DEFAULT 0;
+";
+
 pub struct Index {
     db: Connection,
 }
@@ -75,6 +89,9 @@ pub struct Hit {
     /// Found only once look-alike characters were treated as one, like `0`
     /// for `O`. These always come after every exact match.
     pub near: bool,
+    /// Found by what the picture shows rather than by its text, see
+    /// `find_pictures`. These come after every text match.
+    pub picture: bool,
     pub look: Option<u64>,
     /// The burst of near-identical shots this one is in, named by the
     /// lowest id in it, or its own id when it's alone (see `burst`).
@@ -112,9 +129,10 @@ impl Index {
         match version {
             SCHEMA => {}
             // Version 1 had everything but the folded text, which can be
-            // made from the text it already has, and version 2 everything
-            // but the bursts, which the reader works out in the background.
-            1 | 2 => {
+            // made from the text it already has, version 2 everything but
+            // the bursts, which the reader works out in the background, and
+            // version 3 everything but the pictures, which start out empty.
+            1..=3 => {
                 if version == 1 {
                     tx.execute_batch(NEAR)?;
                     let mut all = tx.prepare("SELECT rowid, text FROM shots_fts")?;
@@ -126,12 +144,27 @@ impl Index {
                         add.execute(params![r.get::<_, i64>(0)?, fold(&text)])?;
                     }
                 }
-                tx.execute_batch(BURSTS)?;
+                if version <= 2 {
+                    tx.execute_batch(BURSTS)?;
+                }
+                tx.execute_batch(PICTURES)?;
+                {
+                    let mut all = tx.prepare("SELECT rowid, text FROM shots_fts")?;
+                    let mut mark = tx.prepare("UPDATE shots SET has = ?2 WHERE id = ?1")?;
+                    let mut rows = all.query([])?;
+                    while let Some(r) = rows.next()? {
+                        let has = crate::links::has(&r.get::<_, String>(1)?);
+                        if has != 0 {
+                            mark.execute(params![r.get::<_, i64>(0)?, has])?;
+                        }
+                    }
+                }
                 tx.pragma_update(None, "user_version", SCHEMA)?;
             }
             _ => {
                 tx.execute_batch(
-                    "DROP TABLE IF EXISTS shots_near;
+                    "DROP TABLE IF EXISTS pictures;
+                     DROP TABLE IF EXISTS shots_near;
                      DROP TABLE IF EXISTS shots_fts;
                      DROP TABLE IF EXISTS lines;
                      DROP TABLE IF EXISTS shots;",
@@ -139,6 +172,7 @@ impl Index {
                 tx.execute_batch(TABLES)?;
                 tx.execute_batch(NEAR)?;
                 tx.execute_batch(BURSTS)?;
+                tx.execute_batch(PICTURES)?;
                 tx.pragma_update(None, "user_version", SCHEMA)?;
             }
         }
@@ -189,14 +223,23 @@ impl Index {
         let path = path_str(&shot.path);
         delete(&tx, &path)?;
 
+        // One text per screenshot, not per line, so a query like
+        // "invoice march" matches even when the two words sit on different lines.
+        let text = lines
+            .iter()
+            .map(|l| l.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
         tx.execute(
-            "INSERT INTO shots (path, mtime, width, height, look) VALUES (?1, ?2, ?3, ?4, ?5)",
+            "INSERT INTO shots (path, mtime, width, height, look, has)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             params![
                 path,
                 shot.mtime,
                 shot.width,
                 shot.height,
-                shot.look.map(|l| l as i64)
+                shot.look.map(|l| l as i64),
+                crate::links::has(&text)
             ],
         )?;
         let id = tx.last_insert_rowid();
@@ -212,13 +255,6 @@ impl Index {
             }
         }
 
-        // One fts row per screenshot, not per line, so a query like
-        // "invoice march" matches even when the two words sit on different lines.
-        let text = lines
-            .iter()
-            .map(|l| l.text.as_str())
-            .collect::<Vec<_>>()
-            .join("\n");
         tx.execute(
             "INSERT INTO shots_fts (rowid, text) VALUES (?1, ?2)",
             params![id, text],
@@ -348,6 +384,12 @@ impl Index {
     pub fn find(&self, query: &str, limit: usize) -> Result<Vec<Hit>> {
         let query = Query::parse(query);
         let filters = &query.filters;
+        if let Some(id) = filters.iter().find_map(|f| match f {
+            Filter::Like(id) => Some(*id),
+            _ => None,
+        }) {
+            return self.find_like(id, &query, limit);
+        }
         let (long, short): (Vec<&str>, Vec<&str>) = query
             .terms
             .iter()
@@ -424,27 +466,7 @@ impl Index {
             sql.push_str(" AND f.text LIKE ? ESCAPE '\\'");
             args.push(Value::Text(format!("%{}%", escape_like(t))));
         }
-        for f in filters {
-            match f {
-                // A folder starting with the name, followed by a separator
-                // somewhere later, so it's a folder on the way to the file
-                // and not the file's own name. LIKE ignores case (ASCII only).
-                Filter::In(name) => {
-                    let name = escape_like(name);
-                    sql.push_str(" AND (s.path LIKE ? ESCAPE '\\' OR s.path LIKE ? ESCAPE '\\')");
-                    args.push(Value::Text(format!("%/{name}%/%")));
-                    args.push(Value::Text(format!("%\\\\{name}%\\\\%")));
-                }
-                Filter::Since(t) => {
-                    sql.push_str(" AND s.mtime >= ?");
-                    args.push(Value::Integer(*t));
-                }
-                Filter::Until(t) => {
-                    sql.push_str(" AND s.mtime < ?");
-                    args.push(Value::Integer(*t));
-                }
-            }
-        }
+        push_filters(&mut sql, &mut args, filters);
 
         sql.push_str(&if long.is_empty() {
             " ORDER BY s.mtime DESC".to_string()
@@ -465,12 +487,177 @@ impl Index {
                     height: r.get(4)?,
                     lines: Vec::new(),
                     near: false,
+                    picture: false,
                     look: r.get::<_, Option<i64>>(5)?.map(|l| l as u64),
                     burst: r.get(6)?,
                 })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(hits)
+    }
+
+    /// Stores what a shot shows, as a unit vector from the picture model.
+    pub fn set_picture(&mut self, id: i64, vector: &[f32]) -> Result<()> {
+        let tx = self.write()?;
+        tx.execute(
+            "INSERT OR REPLACE INTO pictures (shot_id, vec) VALUES (?1, ?2)",
+            params![id, pack(vector)],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Shots that can be shown but have no picture vector yet, newest
+    /// first, for the reader to fill in when it has nothing else to do.
+    pub fn without_picture(&self, limit: usize) -> Result<Vec<(i64, PathBuf)>> {
+        let mut stmt = self.db.prepare_cached(
+            "SELECT s.id, s.path FROM shots s LEFT JOIN pictures p ON p.shot_id = s.id
+             WHERE p.shot_id IS NULL AND s.width > 0 ORDER BY s.mtime DESC LIMIT ?1",
+        )?;
+        let rows = stmt
+            .query_map([limit as i64], |r| {
+                Ok((r.get(0)?, PathBuf::from(r.get::<_, String>(1)?)))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
+    }
+
+    /// The links in a shot's text, in reading order, ready to open.
+    pub fn links(&self, shot_id: i64) -> Result<Vec<String>> {
+        let text = self
+            .lines(shot_id)?
+            .iter()
+            .map(|l| l.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        Ok(crate::links::links(&text))
+    }
+
+    /// Whether a shot has been looked at, so `like:` has something to go on.
+    pub fn has_picture(&self, id: i64) -> Result<bool> {
+        let found = self
+            .db
+            .query_row(
+                "SELECT 1 FROM pictures WHERE shot_id = ?1",
+                [id],
+                |_| Ok(()),
+            )
+            .optional()?;
+        Ok(found.is_some())
+    }
+
+    /// How many shots have a picture vector, for the settings line.
+    pub fn pictures_len(&self) -> Result<usize> {
+        let n: i64 = self
+            .db
+            .query_row("SELECT count(*) FROM pictures", [], |r| r.get(0))?;
+        Ok(n as usize)
+    }
+
+    /// Shots that look like `query` (a unit vector from the same model's
+    /// text side), best first, leaving out `skip` (the text matches already
+    /// shown). The query's filters apply as they do to text.
+    ///
+    /// A text and a picture of the same thing only score around 0.25 to 0.3
+    /// with CLIP, and an unrelated one not much less, so a fixed cutoff
+    /// either floods or finds nothing. What's kept is what scores close to
+    /// the best match, above a floor that unrelated shots rarely reach.
+    pub fn find_pictures(
+        &self,
+        query: &[f32],
+        text: &str,
+        skip: &HashSet<i64>,
+        limit: usize,
+    ) -> Result<Vec<Hit>> {
+        let filters = Query::parse(text).filters;
+        let mut scored = self.scan_pictures(query, &filters)?;
+        // The best is the best of all, text matches included, so a weak
+        // picture isn't shown only because the strong ones had text too.
+        let best = scored.iter().fold(0f32, |m, s| m.max(s.0));
+        scored.retain(|(score, hit)| *score >= PICTURE_FLOOR && !skip.contains(&hit.id));
+        scored.sort_by(|a, b| b.0.total_cmp(&a.0));
+        Ok(scored
+            .into_iter()
+            .take_while(|(score, _)| *score >= best - PICTURE_MARGIN)
+            .take(limit.min(PICTURE_MOST))
+            .map(|(_, hit)| Hit {
+                picture: true,
+                ..hit
+            })
+            .collect())
+    }
+
+    /// The shots that look most like shot `id`, best first, for `like:`.
+    /// Other filters and words in the query narrow it as usual. Scores
+    /// between pictures depend too much on what they show for a cutoff to
+    /// mean anything (two receipts 0.74, two code editors 0.91), so it's
+    /// simply the nearest ones, down to where nothing is alike any more.
+    /// Empty when the shot hasn't been looked at.
+    fn find_like(&self, id: i64, query: &Query, limit: usize) -> Result<Vec<Hit>> {
+        let packed: Option<Vec<u8>> = self
+            .db
+            .query_row("SELECT vec FROM pictures WHERE shot_id = ?1", [id], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        let Some(like) = packed.as_deref().and_then(unpack) else {
+            return Ok(Vec::new());
+        };
+        let mut scored = self.scan_pictures(&like, &query.filters)?;
+        scored.retain(|(score, hit)| *score >= LIKE_FLOOR && hit.id != id);
+        if !query.terms.is_empty() {
+            let (long, short): (Vec<&str>, Vec<&str>) = query
+                .terms
+                .iter()
+                .map(String::as_str)
+                .partition(|t| t.chars().count() >= 3);
+            let said: HashSet<i64> = self
+                .find_in(false, &long, &short, &query.filters, usize::MAX >> 1)?
+                .into_iter()
+                .map(|h| h.id)
+                .collect();
+            scored.retain(|(_, hit)| said.contains(&hit.id));
+        }
+        scored.sort_by(|a, b| b.0.total_cmp(&a.0));
+        Ok(scored
+            .into_iter()
+            .take(limit.min(LIKE_MOST))
+            .map(|(_, hit)| hit)
+            .collect())
+    }
+
+    /// Every shot with a picture vector that the filters let through, with
+    /// how close it is to `query`. Scanning them all is fine at this size:
+    /// 10,000 shots is 5 MB.
+    fn scan_pictures(&self, query: &[f32], filters: &[Filter]) -> Result<Vec<(f32, Hit)>> {
+        let mut sql = String::from(
+            "SELECT s.id, s.path, s.mtime, s.width, s.height, s.look,
+                    COALESCE(s.burst, s.id), p.vec
+             FROM pictures p JOIN shots s ON s.id = p.shot_id WHERE s.width > 0",
+        );
+        let mut args: Vec<Value> = Vec::new();
+        push_filters(&mut sql, &mut args, filters);
+        let mut stmt = self.db.prepare_cached(&sql)?;
+        let mut scored = Vec::new();
+        let mut rows = stmt.query(params_from_iter(args))?;
+        while let Some(r) = rows.next()? {
+            scored.push((
+                similarity(query, r.get_ref(7)?.as_blob()?),
+                Hit {
+                    id: r.get(0)?,
+                    path: PathBuf::from(r.get::<_, String>(1)?),
+                    mtime: r.get(2)?,
+                    width: r.get(3)?,
+                    height: r.get(4)?,
+                    lines: Vec::new(),
+                    near: false,
+                    picture: false,
+                    look: r.get::<_, Option<i64>>(5)?.map(|l| l as u64),
+                    burst: r.get(6)?,
+                },
+            ));
+        }
+        Ok(scored)
     }
 
     /// The lines of one shot that contain any of the query's terms. For a
@@ -493,6 +680,92 @@ impl Index {
 
     pub fn lines(&self, shot_id: i64) -> Result<Vec<Line>> {
         read_lines(&self.db, shot_id)
+    }
+}
+
+// See `find_pictures`. Tuned on 21 labelled queries over 33 made-up
+// screenshots, notes.md. Past a dozen, the rest are mostly lookalikes.
+const PICTURE_FLOOR: f32 = 0.235;
+const PICTURE_MARGIN: f32 = 0.03;
+const PICTURE_MOST: usize = 12;
+
+// See `find_like`. Below half alike, two screenshots share nothing a person
+// would call similar (a cat photo and a video player score 0.43).
+const LIKE_FLOOR: f32 = 0.5;
+const LIKE_MOST: usize = 24;
+
+/// A unit vector in a quarter of the space: one scale, then every number as
+/// a signed byte of it. Ranking by these keeps 91 to 96% of the top five
+/// that full floats give.
+fn pack(v: &[f32]) -> Vec<u8> {
+    let scale = v.iter().fold(0f32, |m, x| m.max(x.abs())).max(f32::EPSILON) / 127.0;
+    let mut out = Vec::with_capacity(4 + v.len());
+    out.extend_from_slice(&scale.to_le_bytes());
+    out.extend(
+        v.iter()
+            .map(|x| (x / scale).round().clamp(-127.0, 127.0) as i8 as u8),
+    );
+    out
+}
+
+/// A packed vector back as a unit vector, to compare others against.
+fn unpack(packed: &[u8]) -> Option<Vec<f32>> {
+    let (scale, values) = packed.split_first_chunk::<4>()?;
+    let scale = f32::from_le_bytes(*scale);
+    let v: Vec<f32> = values.iter().map(|&b| (b as i8) as f32 * scale).collect();
+    let norm = v.iter().map(|x| x * x).sum::<f32>().sqrt();
+    (norm > 0.0).then(|| v.iter().map(|x| x / norm).collect())
+}
+
+fn similarity(query: &[f32], packed: &[u8]) -> f32 {
+    let Some((scale, values)) = packed.split_first_chunk::<4>() else {
+        return 0.0;
+    };
+    if values.len() != query.len() {
+        return 0.0;
+    }
+    let dot: f32 = query
+        .iter()
+        .zip(values)
+        .map(|(q, &v)| q * (v as i8) as f32)
+        .sum();
+    dot * f32::from_le_bytes(*scale)
+}
+
+/// Narrows a query on `shots s` to what the filters let through.
+fn push_filters(sql: &mut String, args: &mut Vec<Value>, filters: &[Filter]) {
+    for f in filters {
+        match f {
+            // A folder starting with the name, followed by a separator
+            // somewhere later, so it's a folder on the way to the file
+            // and not the file's own name. LIKE ignores case (ASCII only).
+            Filter::In(name) => {
+                let name = escape_like(name);
+                sql.push_str(" AND (s.path LIKE ? ESCAPE '\\' OR s.path LIKE ? ESCAPE '\\')");
+                args.push(Value::Text(format!("%/{name}%/%")));
+                args.push(Value::Text(format!("%\\\\{name}%\\\\%")));
+            }
+            Filter::Since(t) => {
+                sql.push_str(" AND s.mtime >= ?");
+                args.push(Value::Integer(*t));
+            }
+            Filter::Until(t) => {
+                sql.push_str(" AND s.mtime < ?");
+                args.push(Value::Integer(*t));
+            }
+            // Not a narrowing: it's what `find` ranks by, see `find_like`.
+            Filter::Like(_) => {}
+            // Whole numbers on both sides, so no shape sits on a rounding edge.
+            Filter::Is(Kind::Phone) => sql.push_str(" AND s.height * 2 >= s.width * 3"),
+            Filter::Is(Kind::Wide) => sql.push_str(" AND s.width * 5 >= s.height * 6"),
+            Filter::Has(flag) => {
+                sql.push_str(" AND s.has & ? != 0");
+                args.push(Value::Integer(*flag));
+            }
+            Filter::Is(Kind::Textless) => {
+                sql.push_str(" AND NOT EXISTS (SELECT 1 FROM lines l WHERE l.shot_id = s.id)")
+            }
+        }
     }
 }
 
@@ -729,6 +1002,167 @@ mod tests {
             height: 1428,
             look: None,
         }
+    }
+
+    #[test]
+    fn has_finds_links_and_emails_in_the_text() {
+        let mut idx = Index::open_in_memory().unwrap();
+        let repo = idx
+            .insert(
+                &shot("/s/repo.png", 100),
+                &[
+                    line("github.com/xevrion/gyotaku", 0.1),
+                    line("main.rs", 0.2),
+                ],
+            )
+            .unwrap();
+        idx.insert(
+            &shot("/s/mail.png", 200),
+            &[line("from yash@example.com", 0.1)],
+        )
+        .unwrap();
+        idx.insert(
+            &shot("/s/code.png", 300),
+            &[line("fn main() in main.rs", 0.1)],
+        )
+        .unwrap();
+        let found = |q: &str| -> Vec<String> {
+            idx.find(q, 10)
+                .unwrap()
+                .iter()
+                .map(|h| h.path.file_name().unwrap().to_string_lossy().into_owned())
+                .collect()
+        };
+        assert_eq!(found("has:link"), ["repo.png"]);
+        assert_eq!(found("has:email"), ["mail.png"]);
+        assert_eq!(found("has:link main"), ["repo.png"]);
+        assert!(found("has:link has:email").is_empty());
+        assert_eq!(
+            idx.links(repo).unwrap(),
+            ["https://github.com/xevrion/gyotaku"]
+        );
+    }
+
+    #[test]
+    fn is_narrows_by_shape_and_by_having_text() {
+        let mut idx = Index::open_in_memory().unwrap();
+        let sized = |path: &str, width, height| Shot {
+            path: path.into(),
+            mtime: 100,
+            width,
+            height,
+            look: None,
+        };
+        idx.insert(
+            &sized("/s/desktop.png", 2560, 1440),
+            &[line("invoice", 0.1)],
+        )
+        .unwrap();
+        idx.insert(&sized("/s/phone.png", 1170, 2532), &[line("invoice", 0.1)])
+            .unwrap();
+        idx.insert(&sized("/s/window.png", 1000, 900), &[line("invoice", 0.1)])
+            .unwrap();
+        idx.insert(&sized("/s/photo.png", 1200, 800), &[]).unwrap();
+        let found = |q: &str| -> Vec<String> {
+            let mut names: Vec<String> = idx
+                .find(q, 10)
+                .unwrap()
+                .iter()
+                .map(|h| h.path.file_name().unwrap().to_string_lossy().into_owned())
+                .collect();
+            names.sort();
+            names
+        };
+        assert_eq!(found("is:phone"), ["phone.png"]);
+        assert_eq!(found("is:wide"), ["desktop.png", "photo.png"]);
+        assert_eq!(found("is:textless"), ["photo.png"]);
+        assert_eq!(found("is:wide invoice"), ["desktop.png"]);
+        assert_eq!(found("is:wide is:textless"), ["photo.png"]);
+        // Nearly square is neither.
+        assert!(!found("is:phone").contains(&"window.png".to_string()));
+        assert!(!found("is:wide").contains(&"window.png".to_string()));
+    }
+
+    fn axis(i: usize) -> Vec<f32> {
+        let mut v = vec![0.0; 512];
+        v[i] = 1.0;
+        v
+    }
+
+    #[test]
+    fn packed_vectors_keep_their_direction() {
+        let v: Vec<f32> = (0..512)
+            .map(|i| ((i * 37 % 101) as f32 - 50.0) / 400.0)
+            .collect();
+        let norm = v.iter().map(|x| x * x).sum::<f32>().sqrt();
+        let v: Vec<f32> = v.iter().map(|x| x / norm).collect();
+        let same = similarity(&v, &pack(&v));
+        assert!((same - 1.0).abs() < 0.01, "{same}");
+        assert!(similarity(&axis(0), &pack(&axis(1))).abs() < 1e-6);
+        // Garbage in the table (a cut-off write, a newer model's size) scores nothing.
+        assert_eq!(similarity(&v, &[1, 2, 3]), 0.0);
+        assert_eq!(similarity(&v, &pack(&v[..256])), 0.0);
+    }
+
+    #[test]
+    fn pictures_are_found_after_text_and_go_with_their_shot() {
+        let mut idx = Index::open_in_memory().unwrap();
+        let cat = idx.insert(&shot("/shots/cat.png", 100), &[]).unwrap();
+        let map = idx.insert(&shot("/shots/map.png", 200), &[]).unwrap();
+        let both = idx.insert(&shot("/shots/both.png", 300), &[]).unwrap();
+        assert_eq!(idx.without_picture(10).unwrap().len(), 3);
+
+        let mut q = axis(0);
+        q[1] = 0.3;
+        idx.set_picture(cat, &axis(0)).unwrap();
+        idx.set_picture(map, &axis(2)).unwrap();
+        idx.set_picture(both, &axis(1)).unwrap();
+        assert!(idx.without_picture(10).unwrap().is_empty());
+        assert_eq!(idx.pictures_len().unwrap(), 3);
+
+        // The cat scores 1, the shot only a little like it 0.3, the map 0.
+        let found = idx.find_pictures(&q, "", &HashSet::new(), 10).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].id, cat);
+        assert!(found[0].picture);
+
+        // Already shown as a text match, so not again.
+        let skip = HashSet::from([cat]);
+        assert!(idx.find_pictures(&q, "", &skip, 10).unwrap().is_empty());
+
+        // Filters narrow pictures like they narrow text.
+        assert!(
+            idx.find_pictures(&q, "after:2099-01-01", &HashSet::new(), 10)
+                .unwrap()
+                .is_empty()
+        );
+
+        // `like:` ranks by how alike two pictures are and leaves itself out.
+        let mut near_cat = axis(0);
+        near_cat[1] = 1.0;
+        let twin = idx
+            .insert(&shot("/shots/twin.png", 400), &[line("meow", 0.1)])
+            .unwrap();
+        idx.set_picture(twin, &near_cat).unwrap();
+        let like =
+            |q: &str| -> Vec<i64> { idx.find(q, 10).unwrap().iter().map(|h| h.id).collect() };
+        // The twin is 0.71 like the cat and like `both`; the map is nothing like it.
+        assert_eq!(like(&format!("like:{cat}")), [twin]);
+        assert_eq!(like(&format!("like:{twin}")).len(), 2);
+        assert_eq!(like(&format!("like:{twin} meow")), [] as [i64; 0]);
+        assert_eq!(like(&format!("like:{cat} meow")), [twin]);
+        assert_eq!(
+            like(&format!("like:{cat} before:1970-01-01")),
+            [] as [i64; 0]
+        );
+        assert!(like("like:99999").is_empty());
+        idx.remove(Path::new("/shots/twin.png")).unwrap();
+
+        idx.remove(Path::new("/shots/cat.png")).unwrap();
+        assert_eq!(idx.pictures_len().unwrap(), 2);
+        // Read again, a shot gets a new row and needs its picture again.
+        idx.insert(&shot("/shots/map.png", 201), &[]).unwrap();
+        assert_eq!(idx.without_picture(10).unwrap().len(), 1);
     }
 
     fn sample() -> Index {
@@ -1200,8 +1634,9 @@ mod tests {
                 "INSERT INTO shots (id, path, mtime, width, height)
                      VALUES (7, '/shots/old.png', 1, 100, 100);
                  INSERT INTO lines (shot_id, text, x, y, w, h, score)
-                     VALUES (7, 'YOUR 0RDER', 0.1, 0.1, 0.5, 0.03, 0.9);
-                 INSERT INTO shots_fts (rowid, text) VALUES (7, 'YOUR 0RDER');
+                     VALUES (7, 'YOUR 0RDER at shop.example.com', 0.1, 0.1, 0.5, 0.03, 0.9);
+                 INSERT INTO shots_fts (rowid, text)
+                     VALUES (7, 'YOUR 0RDER at shop.example.com');
                  PRAGMA user_version = 1;",
             )
             .unwrap();
@@ -1220,6 +1655,13 @@ mod tests {
         assert_eq!(
             idx.unsettled(10).unwrap(),
             [(7, PathBuf::from("/shots/old.png"), false)]
+        );
+        // What its text holds is worked out on the way.
+        assert_eq!(idx.find("has:link", 10).unwrap().len(), 1);
+        // And its picture, for when picture search is turned on.
+        assert_eq!(
+            idx.without_picture(10).unwrap(),
+            [(7, PathBuf::from("/shots/old.png"))]
         );
         drop(idx);
         // And opening it again leaves it be.
