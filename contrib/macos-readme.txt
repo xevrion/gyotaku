@@ -8,7 +8,7 @@ Getting started
 
 The easiest way is the one-line install in a terminal:
 
-    curl -fsSL https://raw.githubusercontent.com/xevrion/gyotaku/main/install.sh | sh
+    curl -fsSL https://gyotaku.app/install.sh | sh
 
 By hand:
 

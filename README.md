@@ -50,7 +50,7 @@ It also runs without a GPU, using software rendering. All figures were measured 
 ### Linux
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/xevrion/gyotaku/main/install.sh | sh
+curl -fsSL https://gyotaku.app/install.sh | sh
 ```
 
 The script downloads the latest release for your machine, verifies its SHA-256 checksum and installs `gyotaku` and `gyotaku-app` to `~/.local/bin`, with an entry in your app launcher. It needs no root access and changes nothing outside your home directory. On a first install it opens gyotaku so you can choose your screenshot folders, then shows how to add a keyboard shortcut for your desktop.
@@ -59,11 +59,11 @@ Each release also has a `.deb` for Debian and Ubuntu and an `.rpm` for Fedora an
 
 ```sh
 # Debian, Ubuntu (replace x86_64 with aarch64 on ARM)
-curl -fsSLO https://github.com/xevrion/gyotaku/releases/latest/download/gyotaku-x86_64-linux.deb
+curl -fsSLO https://gyotaku.app/download/gyotaku-x86_64-linux.deb
 sudo apt install ./gyotaku-x86_64-linux.deb
 
 # Fedora
-sudo dnf install https://github.com/xevrion/gyotaku/releases/latest/download/gyotaku-x86_64-linux.rpm
+sudo dnf install https://gyotaku.app/download/gyotaku-x86_64-linux.rpm
 ```
 
 These don't update on their own yet; install the newer one the same way. More packages are on the way, see [packaging](packaging).
@@ -75,19 +75,19 @@ Release builds run on x86_64 and ARM64 with glibc 2.35 or newer: Ubuntu 22.04, D
 Windows support is a preview. In PowerShell:
 
 ```powershell
-irm https://raw.githubusercontent.com/xevrion/gyotaku/main/install.ps1 | iex
+irm https://gyotaku.app/install.ps1 | iex
 ```
 
 This installs to `%LOCALAPPDATA%\Programs\gyotaku`, adds gyotaku to the Start menu and opens it. Press **Alt+Shift+S** anywhere to open or close the search window. No administrator rights are needed. Windows 10 and 11 on x64 are supported; ARM64 runs the x64 build through emulation. While it waits, gyotaku sits in the notification area: click its icon to open the window, right-click it for settings, to pause reading or to quit. Quitting stops the reader as well, until gyotaku is opened again. The window never takes a taskbar button, and Alt+F4 just puts it away.
 
-If you prefer a regular installer, download [`gyotaku-setup-x86_64.exe`](https://github.com/xevrion/gyotaku/releases/latest/download/gyotaku-setup-x86_64.exe) from the latest release and run it. It installs the same files to the same folder, also without administrator rights, and lists gyotaku in Settings > Apps so it can be uninstalled from there. The setup is not code-signed yet, so SmartScreen may warn about an unknown publisher; choose **More info** and then **Run anyway**. The setup and the PowerShell command update each other's installs.
+If you prefer a regular installer, download [`gyotaku-setup-x86_64.exe`](https://gyotaku.app/download/gyotaku-setup-x86_64.exe) from the latest release and run it. It installs the same files to the same folder, also without administrator rights, and lists gyotaku in Settings > Apps so it can be uninstalled from there. The setup is not code-signed yet, so SmartScreen may warn about an unknown publisher; choose **More info** and then **Run anyway**. The setup and the PowerShell command update each other's installs.
 
 ### macOS
 
 In a terminal:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/xevrion/gyotaku/main/install.sh | sh
+curl -fsSL https://gyotaku.app/install.sh | sh
 ```
 
 The same installer as on Linux: it downloads the release for Apple Silicon Macs, verifies its SHA-256 checksum and installs `gyotaku` and `gyotaku-app` to `~/.local/bin`, with ONNX Runtime beside them. Apple Silicon (arm64) is supported. Microsoft publishes no ONNX Runtime build for Intel macs, so those need a [build from source](#build-from-source) with `ORT_DYLIB_PATH` pointing at an `onnxruntime` library.
@@ -133,13 +133,13 @@ Run the install command again, or on Windows the newest setup. It replaces the p
 Linux:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/xevrion/gyotaku/main/install.sh | sh -s -- --uninstall
+curl -fsSL https://gyotaku.app/install.sh | sh -s -- --uninstall
 ```
 
 Windows, in PowerShell:
 
 ```powershell
-$env:GYOTAKU_UNINSTALL = 1; irm https://raw.githubusercontent.com/xevrion/gyotaku/main/install.ps1 | iex
+$env:GYOTAKU_UNINSTALL = 1; irm https://gyotaku.app/install.ps1 | iex
 ```
 
 Installed with the setup on Windows, gyotaku can also be uninstalled from Settings > Apps, which asks whether to delete the index and settings too.
@@ -147,7 +147,7 @@ Installed with the setup on Windows, gyotaku can also be uninstalled from Settin
 macOS:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/xevrion/gyotaku/main/install.sh | sh -s -- --uninstall
+curl -fsSL https://gyotaku.app/install.sh | sh -s -- --uninstall
 ```
 
 These commands stop the background indexer and remove the programs, and print how to also remove the index and settings. On Linux, remove the keyboard shortcut yourself. gyotaku never modifies or deletes your screenshots unless you move them to the trash yourself.

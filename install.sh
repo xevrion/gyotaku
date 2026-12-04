@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs gyotaku from the latest release, or updates it.
 #
-#   curl -fsSL https://raw.githubusercontent.com/xevrion/gyotaku/main/install.sh | sh
+#   curl -fsSL https://gyotaku.app/install.sh | sh
 #
 # It downloads the build for this machine, checks it against the published
 # checksum, and puts gyotaku and gyotaku-app in ~/.local/bin. No root, and
