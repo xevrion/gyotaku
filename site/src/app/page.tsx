@@ -30,7 +30,7 @@ async function stars(): Promise<number> {
   }
 }
 
-const VERSION = "0.1.8";
+const VERSION = "0.2.0";
 
 // Everything gyotaku ever does over the network. Kept honest with the
 // README's Privacy section.
