@@ -43,6 +43,8 @@ A word of the form `key:value` with one of the keys below narrows the results by
 | `is:phone` | Screenshots shaped like a phone screen: at least 3 tall for every 2 wide. |
 | `is:wide` | Screenshots at least a fifth wider than tall, like a desktop or a window. |
 | `is:textless` | Screenshots with no readable text in them: photos, drawings, blank pages. |
+| `has:link` | Screenshots whose text holds a link, written with `https://` or as a bare address like `github.com/xevrion`. File names such as `main.rs` and `README.md` don't count. |
+| `has:email` | Screenshots whose text holds an email address. |
 | `like:<number>` | Screenshots that look like the one with that number, best first. Written by Ctrl+L on a selected screenshot, see [Pictures](#pictures). |
 
 `<when>` is one of:
@@ -87,6 +89,7 @@ Screenshots of the same thing taken close together, like a chat captured a few t
 | Ctrl+, | Open settings | |
 | Ctrl+E | Show or hide the [similar screenshots](#similar-screenshots) folded behind the selected one | |
 | Ctrl+L | Find [screenshots like the selected one](#pictures), with picture search on | |
+| Ctrl+Shift+L | Open the first link in the selected screenshot's text in the browser, and say which | Same |
 | Shift+Arrow keys | Mark a run of screenshots | |
 | Ctrl+Shift+A | Mark every result of the current search | |
 | Ctrl+Delete | Move the marked screenshots, or the selected one, to the trash | Move this screenshot to the trash |

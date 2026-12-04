@@ -56,6 +56,7 @@ actions!(
         Undo,
         Similar,
         Like,
+        OpenLink,
         AddFolder
     ]
 );
@@ -1154,6 +1155,33 @@ impl Gyotaku {
             .update(cx, |input, cx| input.set(format!("like:{id}"), cx));
     }
 
+    /// Opens the first link in the selected shot's text in the browser,
+    /// saying which, since a link read off a picture can have a letter
+    /// wrong and nobody should land somewhere without knowing where.
+    fn open_link(&mut self, _: &OpenLink, _: &mut Window, cx: &mut Context<Self>) {
+        if self.on_panel() {
+            return;
+        }
+        let item = self.detail.as_ref().map_or(self.selected, |d| d.hit);
+        let Some(id) = self.hits.get(item).map(|h| h.id) else {
+            return;
+        };
+        let links = self.index.links(id).unwrap_or_default();
+        let Some(link) = links.first() else {
+            self.flash("no link in this one", cx);
+            return;
+        };
+        cx.open_url(link);
+        let shown = link.trim_start_matches("https://");
+        self.flash(
+            match links.len() - 1 {
+                0 => format!("opened {shown}"),
+                more => format!("opened {shown}, the first of {}", more + 1),
+            },
+            cx,
+        );
+    }
+
     /// Shows every shot in a tile's burst, right after its first, or folds
     /// them back behind it. The selection stays on the first either way.
     fn unfold(&mut self, item: usize, cx: &mut Context<Self>) {
@@ -2076,7 +2104,7 @@ impl Gyotaku {
         } else if self.parsed.terms.is_empty() {
             (
                 "nothing fits those filters".into(),
-                "filters: in:folder, date:today, date:aug, before: and after:, is:phone, is:wide, is:textless".into(),
+                "filters: in:folder, date:today, before: and after:, is:phone, is:wide, is:textless, has:link, has:email".into(),
             )
         } else if !self.parsed.filters.is_empty() {
             (
@@ -2771,6 +2799,7 @@ impl Render for Gyotaku {
             .on_action(cx.listener(Self::undo))
             .on_action(cx.listener(Self::similar))
             .on_action(cx.listener(Self::like))
+            .on_action(cx.listener(Self::open_link))
             .relative()
             .size_full()
             .flex()

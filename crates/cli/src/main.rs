@@ -58,6 +58,14 @@ enum Command {
         #[arg(long = "script")]
         scripts: Vec<String>,
     },
+    /// Print every link found in the screenshots a query finds, one per
+    /// line, for checking what `has:link` goes by.
+    #[command(hide = true)]
+    Links {
+        query: Vec<String>,
+        #[arg(short = 'n', long, default_value_t = 1000)]
+        limit: usize,
+    },
     /// Score images against a query by what they show, the way picture
     /// search does, best first. For trying it out and tuning.
     #[command(hide = true)]
@@ -150,6 +158,14 @@ fn main() -> Result<()> {
                     .collect::<Result<_>>()?
             };
             ocr(&image, boxes, threads, &scripts)?
+        }
+        Command::Links { query, limit } => {
+            let index = Index::open_default()?;
+            for hit in index.find(&query.join(" "), limit)? {
+                for link in index.links(hit.id)? {
+                    println!("{link}");
+                }
+            }
         }
         Command::Picture {
             query,

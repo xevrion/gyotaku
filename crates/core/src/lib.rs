@@ -2,6 +2,7 @@ pub mod burst;
 pub mod clipboard;
 mod config;
 mod index;
+pub mod links;
 pub mod query;
 pub mod status;
 pub mod trash;

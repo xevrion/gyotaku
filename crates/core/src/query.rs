@@ -1,8 +1,8 @@
 //! What a search box holds: the words to look for, and filters on where
 //! and when a screenshot was taken.
 //!
-//! A filter is `key:value` with one of six keys, `in`, `date`, `before`,
-//! `after`, `like` and `is`. Anything else with a colon in it (`https://`, `12:30`,
+//! A filter is `key:value` with one of seven keys, `in`, `date`, `before`,
+//! `after`, `like`, `is` and `has`. Anything else with a colon in it (`https://`, `12:30`,
 //! `error:`) is just a word to search for. Bare words like `today` are
 //! words too, since screenshots say "today" all the time.
 
@@ -31,6 +31,9 @@ pub enum Filter {
     Like(i64),
     /// What kind of shot it is, from its shape and whether it has text.
     Is(Kind),
+    /// Its text holds one of these, as a `links` flag: `has:link`,
+    /// `has:email`.
+    Has(i64),
 }
 
 /// What `is:` can ask for, all worked out from what's already stored.
@@ -120,12 +123,19 @@ impl Token<'_> {
         let key = key.to_ascii_lowercase();
         if !matches!(
             key.as_str(),
-            "in" | "date" | "before" | "after" | "like" | "is"
+            "in" | "date" | "before" | "after" | "like" | "is" | "has"
         ) {
             return Parsed::Text;
         }
         if value.trim().is_empty() {
             return Parsed::Unfinished;
+        }
+        if key == "has" {
+            return match value.trim().to_ascii_lowercase().as_str() {
+                "link" => Parsed::Filters(vec![Filter::Has(crate::links::LINK)]),
+                "email" => Parsed::Filters(vec![Filter::Has(crate::links::EMAIL)]),
+                _ => Parsed::Unfinished,
+            };
         }
         if key == "is" {
             let value = value.trim().to_ascii_lowercase();
@@ -309,6 +319,17 @@ mod tests {
         assert_eq!(parse("ca").picture_words(), None);
         assert_eq!(parse("date:today").picture_words(), None);
         assert_eq!(parse("like:42 error").picture_words(), None);
+    }
+
+    #[test]
+    fn has_names_what_the_text_holds() {
+        assert_eq!(parse("has:link").filters, [Filter::Has(crate::links::LINK)]);
+        assert_eq!(
+            parse("Has:Email invoice").filters,
+            [Filter::Has(crate::links::EMAIL)]
+        );
+        assert!(parse("has:li").is_empty());
+        assert!(parse("has:").is_empty());
     }
 
     #[test]

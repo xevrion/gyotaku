@@ -61,11 +61,15 @@ const BURSTS: &str = "
 // What each shot shows, version 4, as a CLIP vector (see `pack`), for
 // finding shots by what's in them. Only there for shots read while picture
 // search was on; the reader fills in the rest in the background.
+//
+// And `has`, what each shot's text holds (links, email addresses, see
+// `links`), which is worked out from the text already stored.
 const PICTURES: &str = "
     CREATE TABLE pictures (
         shot_id INTEGER PRIMARY KEY REFERENCES shots(id) ON DELETE CASCADE,
         vec     BLOB NOT NULL
     );
+    ALTER TABLE shots ADD COLUMN has INTEGER NOT NULL DEFAULT 0;
 ";
 
 pub struct Index {
@@ -144,6 +148,17 @@ impl Index {
                     tx.execute_batch(BURSTS)?;
                 }
                 tx.execute_batch(PICTURES)?;
+                {
+                    let mut all = tx.prepare("SELECT rowid, text FROM shots_fts")?;
+                    let mut mark = tx.prepare("UPDATE shots SET has = ?2 WHERE id = ?1")?;
+                    let mut rows = all.query([])?;
+                    while let Some(r) = rows.next()? {
+                        let has = crate::links::has(&r.get::<_, String>(1)?);
+                        if has != 0 {
+                            mark.execute(params![r.get::<_, i64>(0)?, has])?;
+                        }
+                    }
+                }
                 tx.pragma_update(None, "user_version", SCHEMA)?;
             }
             _ => {
@@ -208,14 +223,23 @@ impl Index {
         let path = path_str(&shot.path);
         delete(&tx, &path)?;
 
+        // One text per screenshot, not per line, so a query like
+        // "invoice march" matches even when the two words sit on different lines.
+        let text = lines
+            .iter()
+            .map(|l| l.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
         tx.execute(
-            "INSERT INTO shots (path, mtime, width, height, look) VALUES (?1, ?2, ?3, ?4, ?5)",
+            "INSERT INTO shots (path, mtime, width, height, look, has)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             params![
                 path,
                 shot.mtime,
                 shot.width,
                 shot.height,
-                shot.look.map(|l| l as i64)
+                shot.look.map(|l| l as i64),
+                crate::links::has(&text)
             ],
         )?;
         let id = tx.last_insert_rowid();
@@ -231,13 +255,6 @@ impl Index {
             }
         }
 
-        // One fts row per screenshot, not per line, so a query like
-        // "invoice march" matches even when the two words sit on different lines.
-        let text = lines
-            .iter()
-            .map(|l| l.text.as_str())
-            .collect::<Vec<_>>()
-            .join("\n");
         tx.execute(
             "INSERT INTO shots_fts (rowid, text) VALUES (?1, ?2)",
             params![id, text],
@@ -505,6 +522,17 @@ impl Index {
         Ok(rows)
     }
 
+    /// The links in a shot's text, in reading order, ready to open.
+    pub fn links(&self, shot_id: i64) -> Result<Vec<String>> {
+        let text = self
+            .lines(shot_id)?
+            .iter()
+            .map(|l| l.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        Ok(crate::links::links(&text))
+    }
+
     /// Whether a shot has been looked at, so `like:` has something to go on.
     pub fn has_picture(&self, id: i64) -> Result<bool> {
         let found = self
@@ -730,6 +758,10 @@ fn push_filters(sql: &mut String, args: &mut Vec<Value>, filters: &[Filter]) {
             // Whole numbers on both sides, so no shape sits on a rounding edge.
             Filter::Is(Kind::Phone) => sql.push_str(" AND s.height * 2 >= s.width * 3"),
             Filter::Is(Kind::Wide) => sql.push_str(" AND s.width * 5 >= s.height * 6"),
+            Filter::Has(flag) => {
+                sql.push_str(" AND s.has & ? != 0");
+                args.push(Value::Integer(*flag));
+            }
             Filter::Is(Kind::Textless) => {
                 sql.push_str(" AND NOT EXISTS (SELECT 1 FROM lines l WHERE l.shot_id = s.id)")
             }
@@ -970,6 +1002,45 @@ mod tests {
             height: 1428,
             look: None,
         }
+    }
+
+    #[test]
+    fn has_finds_links_and_emails_in_the_text() {
+        let mut idx = Index::open_in_memory().unwrap();
+        let repo = idx
+            .insert(
+                &shot("/s/repo.png", 100),
+                &[
+                    line("github.com/xevrion/gyotaku", 0.1),
+                    line("main.rs", 0.2),
+                ],
+            )
+            .unwrap();
+        idx.insert(
+            &shot("/s/mail.png", 200),
+            &[line("from yash@example.com", 0.1)],
+        )
+        .unwrap();
+        idx.insert(
+            &shot("/s/code.png", 300),
+            &[line("fn main() in main.rs", 0.1)],
+        )
+        .unwrap();
+        let found = |q: &str| -> Vec<String> {
+            idx.find(q, 10)
+                .unwrap()
+                .iter()
+                .map(|h| h.path.file_name().unwrap().to_string_lossy().into_owned())
+                .collect()
+        };
+        assert_eq!(found("has:link"), ["repo.png"]);
+        assert_eq!(found("has:email"), ["mail.png"]);
+        assert_eq!(found("has:link main"), ["repo.png"]);
+        assert!(found("has:link has:email").is_empty());
+        assert_eq!(
+            idx.links(repo).unwrap(),
+            ["https://github.com/xevrion/gyotaku"]
+        );
     }
 
     #[test]
@@ -1563,8 +1634,9 @@ mod tests {
                 "INSERT INTO shots (id, path, mtime, width, height)
                      VALUES (7, '/shots/old.png', 1, 100, 100);
                  INSERT INTO lines (shot_id, text, x, y, w, h, score)
-                     VALUES (7, 'YOUR 0RDER', 0.1, 0.1, 0.5, 0.03, 0.9);
-                 INSERT INTO shots_fts (rowid, text) VALUES (7, 'YOUR 0RDER');
+                     VALUES (7, 'YOUR 0RDER at shop.example.com', 0.1, 0.1, 0.5, 0.03, 0.9);
+                 INSERT INTO shots_fts (rowid, text)
+                     VALUES (7, 'YOUR 0RDER at shop.example.com');
                  PRAGMA user_version = 1;",
             )
             .unwrap();
@@ -1584,6 +1656,8 @@ mod tests {
             idx.unsettled(10).unwrap(),
             [(7, PathBuf::from("/shots/old.png"), false)]
         );
+        // What its text holds is worked out on the way.
+        assert_eq!(idx.find("has:link", 10).unwrap().len(), 1);
         // And its picture, for when picture search is turned on.
         assert_eq!(
             idx.without_picture(10).unwrap(),

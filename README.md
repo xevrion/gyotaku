@@ -230,6 +230,7 @@ If anything does not work as described, see [Troubleshooting](docs/troubleshooti
 | Ctrl+, | Open settings |
 | Ctrl+E | Show the similar screenshots folded behind the selected one |
 | Ctrl+L | Find screenshots that look like the selected one (with picture search on) |
+| Ctrl+Shift+L | Open the link in the selected screenshot |
 | Ctrl+Shift+A, Ctrl+Delete | Mark every result, then move them to the trash. Ctrl+Z puts them back. |
 | Escape | Clear the search, then close |
 
@@ -269,7 +270,7 @@ gyotaku runs entirely on your machine. It has no telemetry, accounts or update c
 - [x] A keyboard shortcuts page in settings that lists every shortcut and lets each one be rebound by pressing the new keys
 - [ ] Screenshots that only ever go to the clipboard: an opt-in setting that saves images copied to the clipboard into a folder of their own, so they become searchable like any other screenshot. Works on Linux (Wayland and X11) and macOS (checked in CI against the real pasteboard); the Windows side is written but not yet tried on a real machine
 - [x] Group bursts of near-identical screenshots into one tile, with the rest a key away
-- [x] Search filters for the folder (`in:discord`) and the date (`date:yesterday`, `before:aug`, `after:2026-08-01`), and for the kind of screenshot (`is:phone`, `is:wide`, `is:textless`)
+- [x] Search filters for the folder (`in:discord`) and the date (`date:yesterday`, `before:aug`, `after:2026-08-01`), and for the kind of screenshot (`is:phone`, `is:wide`, `is:textless`) and what its text holds (`has:link`, `has:email`)
 - [ ] An `app:` filter, which first needs a way to know which app a screenshot was taken in: the file itself doesn't say
 - [ ] A short title for every screenshot, generated from what it shows and says ("Order confirmation from Fern & Co"), shown on the tile and searchable, and optional auto-organizing into groups by those titles. Offline, like everything else
 - [x] Devanagari (Hindi, Marathi, Nepali), opt-in in settings, and vertical text

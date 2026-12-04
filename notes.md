@@ -114,6 +114,10 @@ in the app: 57 ms a shot from the image already decoded for OCR, the older ones 
 
 CLIP scores are small and close together: a cat and "cat" score 0.24 to 0.28, an unrelated shot 0.20 to 0.25. tuned on 21 labelled queries over the 33 made-up shots: a floor of 0.235 plus "within 0.03 of the best" found something right for 19 of 21 queries at 74% precision. it misses "terminal error" (a dark chat scores higher) and "chat conversation", which is why picture matches always come after text ones and say so.
 
+### links in the text (`has:link`, `has:email`)
+
+an address bar says `github.com/xevrion`, not `https://`, so a bare domain has to count as a link, and then `main.rs`, `README.md` and `v1.2.sh` must not. the rule: a host shaped like one, ending in something sites end in, with the endings that are mostly file extensions (rs, md, py, sh, js, ts, go) left out. on 66 real screenshots from a mac (desktop and screenshots folder): 22 had links, 26 different ones, every one a real site, no false positives. it misses `docs.rs` and friends by design.
+
 ### design direction
 
 the screenshots are the colour, the chrome around them stays quiet: off white or near black, IBM Plex Sans (a nod to the name through its JP sibling, and not on the list of fonts already used). the one memorable move comes from the name: while you search, every print is inked dark and only the words you typed stay lit, pressed in with a quick fade. nothing animates on its own, motion only answers what you did.

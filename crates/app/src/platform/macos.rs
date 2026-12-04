@@ -52,6 +52,7 @@ pub fn default_key(name: &str) -> Option<&'static str> {
         "reveal" => Some("cmd-shift-o"),
         "similar" => Some("cmd-e"),
         "like" => Some("cmd-l"),
+        "open_link" => Some("cmd-shift-l"),
         "mark_all" => Some("cmd-shift-a"),
         // Tested on a real Mac keyboard: Cmd+Delete fires this, the
         // mechanical Cmd swap of the shared Ctrl default.
