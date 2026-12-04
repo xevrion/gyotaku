@@ -267,7 +267,7 @@ gyotaku runs entirely on your machine. It has no telemetry, accounts or update c
 - [ ] Words the OCR split apart (`ord er` for `order`), without matching words that really are apart: joining them naively found "HOURS IN VOICE" for `invoice`
 - [x] Search by what a screenshot shows, not only the text in it ("the one with a cat"), with OpenAI's CLIP on the CPU. Opt-in in settings, offline after a one-time download, and picture matches always come after text matches. Ctrl+L finds the screenshots that look like the selected one
 - [x] A keyboard shortcuts page in settings that lists every shortcut and lets each one be rebound by pressing the new keys
-- [ ] Screenshots that only ever go to the clipboard: an opt-in setting that saves images copied to the clipboard into a folder of their own, so they become searchable like any other screenshot. Works on Linux (Wayland and X11); the Windows side is written but not yet tried on a real machine; macOS needs a pasteboard watcher (saved screenshots already work there)
+- [ ] Screenshots that only ever go to the clipboard: an opt-in setting that saves images copied to the clipboard into a folder of their own, so they become searchable like any other screenshot. Works on Linux (Wayland and X11) and macOS (checked in CI against the real pasteboard); the Windows side is written but not yet tried on a real machine
 - [x] Group bursts of near-identical screenshots into one tile, with the rest a key away
 - [x] Search filters for the folder (`in:discord`) and the date (`date:yesterday`, `before:aug`, `after:2026-08-01`)
 - [ ] An `app:` filter, which first needs a way to know which app a screenshot was taken in: the file itself doesn't say

@@ -153,7 +153,8 @@ jobs:
           shots="$PWD/tests/fixtures"
           cfg="$HOME/Library/Application Support/gyotaku"
           mkdir -p "$cfg"
-          printf "folders = ['%s']\ntheme = 'dark'\nthreads = 2\npictures = true\n" "$shots" > "$cfg/config.toml"
+          copies="$RUNNER_TEMP/copied"
+          printf "folders = ['%s']\ntheme = 'dark'\nthreads = 2\nclipboard = true\nclipboard_folder = '%s'\npictures = true\n" "$shots" "$copies" > "$cfg/config.toml"
           ./dist/gyotaku/gyotaku index "$shots"
 
           # Picture search from end to end: bars.png shows a bar chart and
@@ -228,6 +229,19 @@ jobs:
           sleep 2
           screencapture -x shots/7-reopened.png
           [ "$(pgrep -x gyotaku-app)" = "$first" ] || { echo "::error::a second launch didn't hand over to the running copy"; exit 1; }
+
+          # An image that's copied and never saved, the way Ctrl+Cmd+Shift+4
+          # leaves one: the reader should notice within a poll or two and
+          # keep it. A resized fixture, so it isn't a picture gyotaku already
+          # has, put on the real pasteboard through AppKit.
+          sips -z 280 450 tests/fixtures/bars.png --out "$RUNNER_TEMP/copy.png" >/dev/null
+          osascript -l JavaScript -e "ObjC.import('AppKit'); var pb = \$.NSPasteboard.generalPasteboard; pb.clearContents; pb.setDataForType(\$.NSData.dataWithContentsOfFile('$RUNNER_TEMP/copy.png'), 'public.png')"
+          for _ in $(seq 1 20); do
+            ls "$copies"/*.png >/dev/null 2>&1 && break
+            sleep 1
+          done
+          ls -l "$copies" || true
+          ls "$copies"/*.png >/dev/null 2>&1 || { echo "::error::a copied image wasn't saved"; pgrep -lx gyotaku || true; cat /tmp/gyotaku.log; exit 1; }
 
           kill $(pgrep -x gyotaku-app) || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

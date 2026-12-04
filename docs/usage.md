@@ -185,6 +185,7 @@ Nothing watches the clipboard while the setting is off, and only images are ever
 | Wayland | `wl-paste --watch`, through the compositor's data control protocol | `wl-clipboard`, and a compositor with data control (wlroots based compositors, KDE Plasma and niri have it; GNOME does not) |
 | X11 | XFixes selection events, read with `xclip` | `xclip` |
 | Windows | A clipboard format listener | Nothing |
+| macOS | The pasteboard's change count, checked once a second (macOS has no notification for it). Copies marked concealed, transient or auto-generated ([nspasteboard.org](https://nspasteboard.org)) are skipped | Nothing |
 
 Because only the background indexer watches the clipboard, copied images are saved only while it runs. Messages about the clipboard watcher appear in its log (`journalctl --user -u gyotaku-watch` on systemd).
 
