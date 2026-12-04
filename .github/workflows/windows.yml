@@ -189,6 +189,9 @@ jobs:
           Start-Sleep -Seconds 3
           $fixture = (Resolve-Path tests\fixtures\bars.png).Path
           powershell.exe -STA -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms, System.Drawing; `$full = [System.Drawing.Image]::FromFile('$fixture'); `$small = New-Object System.Drawing.Bitmap `$full, 450, 280; [System.Windows.Forms.Clipboard]::SetImage(`$small)"
+          # The copy itself has to work too: a watcher that opens the
+          # clipboard too eagerly makes SetImage fail in the app that copied.
+          if ($LASTEXITCODE -ne 0) { throw 'copying an image failed while gyotaku was watching the clipboard' }
           $kept = $false
           foreach ($i in 1..20) {
             if (Get-ChildItem $copies -Filter *.png -ErrorAction SilentlyContinue) { $kept = $true; break }
