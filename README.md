@@ -275,6 +275,7 @@ gyotaku runs entirely on your machine. It has no telemetry, accounts or update c
 - [ ] A short title for every screenshot, generated from what it shows and says ("Order confirmation from Fern & Co"), shown on the tile and searchable, and optional auto-organizing into groups by those titles. Offline, like everything else
 - [x] Devanagari (Hindi, Marathi, Nepali), opt-in in settings, and vertical text
 - [ ] More scripts: Cyrillic, Hangul, Arabic, Thai and the rest
+- [x] QR codes: what a code in a screenshot says is read and searched like its text
 - [ ] Handwriting: measure how well neat and messy handwritten notes read, and add an optional handwriting pass if it's worth it
 
 Suggestions are welcome as [feature requests](https://github.com/xevrion/gyotaku/issues/new?template=feature_request.yml).

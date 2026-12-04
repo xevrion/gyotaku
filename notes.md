@@ -114,6 +114,10 @@ in the app: 57 ms a shot from the image already decoded for OCR, the older ones 
 
 CLIP scores are small and close together: a cat and "cat" score 0.24 to 0.28, an unrelated shot 0.20 to 0.25. tuned on 21 labelled queries over the 33 made-up shots: a floor of 0.235 plus "within 0.03 of the best" found something right for 19 of 21 queries at 74% precision. it misses "terminal error" (a dark chat scores higher) and "chat conversation", which is why picture matches always come after text ones and say so.
 
+### QR codes
+
+the text models read a QR code as noise, so the link in it was never in the index. `rqrr` (pure rust) on grey pixels, shrunk to 1600 px on the long side first: 45 ms on a 3024x1964 shot with no code in it (nearly all of them), 8 ms on a 640x480 one with a code, on the same apple silicon mac. each code becomes a line with its own box, so search, the highlight, `has:link` and opening the link all just work.
+
 ### links in the text (`has:link`, `has:email`)
 
 an address bar says `github.com/xevrion`, not `https://`, so a bare domain has to count as a link, and then `main.rs`, `README.md` and `v1.2.sh` must not. the rule: a host shaped like one, ending in something sites end in, with the endings that are mostly file extensions (rs, md, py, sh, js, ts, go) left out. on 66 real screenshots from a mac (desktop and screenshots folder): 22 had links, 26 different ones, every one a real site, no false positives. it misses `docs.rs` and friends by design.

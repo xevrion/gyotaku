@@ -162,6 +162,9 @@ jobs:
         run: |
           ./target/ci/gyotaku ocr tests/fixtures/settings.png --threads 2 | tee ocr.txt
           grep -q "cores per screenshot" ocr.txt
+          # And what a QR code says, which the text models can't read.
+          ./target/ci/gyotaku ocr tests/fixtures/qr.png --threads 2 | tee qr.txt
+          grep -q "https://gyotaku.app/qr-test" qr.txt
       # Picture search: bars.png shows a bar chart and says neither word, so
       # ranking it first takes the picture model and its tokenizer both
       # working. A 153 MB download, so on one distro only.

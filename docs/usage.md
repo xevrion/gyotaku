@@ -23,6 +23,7 @@ The window opens on the monitor being worked on wherever the system can say whic
 | Partial matching | Any substring matches. `nutsmp` finds `donutsmp.net`, and `invoi` finds `invoice`. Words the OCR misread slightly remain findable from their correct parts. |
 | Misread words | After the exact matches come near matches, screenshots where a word was read with one look-alike character in place of another: `0RDER` for `order`, `rnodern` for `modern`, `E0425` for `EO425`. They are labelled `near match`, and the text is shown exactly as it was read. Words under four characters only match exactly. |
 | Multiple words | All words must appear in the screenshot, in any order and on any line. `invoice march` matches a screenshot containing both. |
+| QR codes | What a QR code in a screenshot says, usually a link, is read and searched like its text, highlighted on the code itself. It counts for `has:link`, and Ctrl+Shift+L opens it. |
 | Case | Matching is case-insensitive. |
 | Special characters | Input is always treated as literal text. `c++`, `NOT` and unbalanced quotes are valid queries. |
 | Short words | Words of one or two characters are supported. The index is built from three-character sequences, so these are matched by scanning the results of the other terms. |
