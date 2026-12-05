@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Runs the released gyotaku on a virtual display and records it, for the
-# launch video. Everything on screen is the real app doing the real thing;
-# cuts and captions are added afterwards.
+# Runs the released gyotaku on a virtual display and records its window, for
+# the launch video. Everything recorded is the real app doing the real
+# thing; the background, captions and cuts are added afterwards.
 set -uo pipefail
 
 BIN="$1"   # folder holding gyotaku and gyotaku-app
@@ -9,74 +9,95 @@ OUT="$2"
 mkdir -p "$OUT"
 
 export DISPLAY=:99
-W=2560; H=1440
-Xvfb :99 -screen 0 ${W}x${H}x24 -nolisten tcp >"$OUT/xvfb.log" 2>&1 &
+Xvfb :99 -screen 0 2560x1440x24 -nolisten tcp >"$OUT/xvfb.log" 2>&1 &
 sleep 2
-# Twice the pixels per point, so the window is drawn sharp and large.
-echo "Xft.dpi: 192" | xrdb -merge
-xsetroot -solid '#d8d1c2'
+# Three times the pixels per point, so the window is drawn sharp and large.
+echo "Xft.dpi: ${DPI:-288}" | xrdb -merge
+# No title bar: the app draws its own window.
+mkdir -p ~/.config/openbox
+cat >~/.config/openbox/rc.xml <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<openbox_config xmlns="http://openbox.org/3.4/rc">
+  <applications>
+    <application class="*"><decor>no</decor></application>
+  </applications>
+</openbox_config>
+EOF
 openbox >"$OUT/openbox.log" 2>&1 &
 sleep 1
+xsetroot -solid '#1b1b1f'
 
-shot() { import -window root "$OUT/$1.png" 2>/dev/null || true; }
+window() { xdotool search --onlyvisible --class gyotaku 2>/dev/null | head -1; }
 focus() {
   local id
-  id=$(xdotool search --onlyvisible --class gyotaku 2>/dev/null | head -1)
+  id=$(window)
   [ -n "$id" ] && xdotool windowactivate --sync "$id" 2>/dev/null || true
 }
+shot() { import -window root "$OUT/$1.png" 2>/dev/null || true; }
 retype() {
   xdotool key ctrl+a
-  sleep 0.25
-  xdotool type --delay "${2:-110}" "$1"
+  sleep 0.3
+  xdotool type --delay "${2:-120}" "$1"
 }
 
-# A first open, so models and thumbnails are warm before anything is filmed.
+# A first open, so models and thumbnails are warm before anything is filmed,
+# and to learn where the window sits.
 "$BIN/gyotaku-app" >"$OUT/app.log" 2>&1 &
 sleep 10
 focus
+eval "$(xdotool getwindowgeometry --shell "$(window)")"
+echo "X=$X Y=$Y WIDTH=$WIDTH HEIGHT=$HEIGHT" | tee "$OUT/geometry.txt"
 shot 0-warm
-xdotool search --onlyvisible --class gyotaku 2>/dev/null | head -3 >"$OUT/windows.txt" || true
-xwininfo -root -tree 2>/dev/null | head -30 >>"$OUT/windows.txt" || true
 xdotool type --delay 80 "cat"
 sleep 3
-shot 0-warm-cat
+xdotool key ctrl+l
+sleep 2
+xdotool key Escape
+sleep 0.5
 xdotool key Escape
 sleep 0.5
 xdotool key Escape
 sleep 1.5
 shot 0-hidden
 
-ffmpeg -loglevel error -y -f x11grab -framerate 30 -video_size ${W}x${H} -i :99 \
-  -c:v libx264 -preset ultrafast -crf 12 -pix_fmt yuv420p "$OUT/raw.mp4" &
+# Only the window, on even sizes as the encoder needs.
+GW=$((WIDTH / 2 * 2)); GH=$((HEIGHT / 2 * 2))
+mark() { echo "$1 $(date +%s.%N)" >>"$OUT/marks.txt"; }
+mark rec
+ffmpeg -loglevel error -y -f x11grab -framerate 60 -video_size ${GW}x${GH} -i ":99+${X},${Y}" \
+  -c:v libx264 -preset ultrafast -crf 10 -pix_fmt yuv420p "$OUT/raw.mp4" &
 REC=$!
 sleep 1.5
+mark start
 
 # 1. The window comes up on the grid.
 "$BIN/gyotaku-app" >>"$OUT/app.log" 2>&1 &
-sleep 2.5
+sleep 2.2
 focus
+mark open
 shot 1-open
 
 # 2. A word no screenshot says.
-xdotool type --delay 170 "cat"
-sleep 3.5
+xdotool type --delay 190 "cat"
+mark cat
+sleep 3.2
 shot 2-cat
 
 # 3. More like the first one.
 xdotool key ctrl+l
-sleep 3.5
+mark like
+sleep 3.2
 shot 3-like
 
 # 4. Filters from what was read.
-retype "has:link"
-sleep 3
+retype "has:link" 130
+mark link
+sleep 2.8
 shot 4-has-link
-retype "is:textless"
-sleep 3
+retype "is:textless" 120
+mark textless
+sleep 2.8
 shot 5-textless
-retype "bar chart"
-sleep 3
-shot 6-bar-chart
 
 sleep 1
 kill -INT $REC
