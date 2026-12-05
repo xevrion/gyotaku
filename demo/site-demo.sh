@@ -22,7 +22,7 @@ while IFS= read -r word; do
   [ -n "$word" ] || continue
   # One line per screenshot found: word, file, and how (text, near, picture).
   # shellcheck disable=SC2086
-  "$BIN/gyotaku" search $word -n 20 2>/dev/null | grep -v '^    ' | while IFS= read -r line; do
+  { "$BIN/gyotaku" search $word -n 20 2>/dev/null || true; } | { grep -v '^    ' || true; } | while IFS= read -r line; do
     how=text
     case "$line" in
       *"(looks like it)") how=picture; line="${line% (looks like it)}" ;;
