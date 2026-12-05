@@ -5,6 +5,10 @@ name: demo
 on:
   push:
     branches: [demo-video]
+    paths:
+      - 'demo/shots/**'
+      - 'demo/record.sh'
+      - '.github/workflows/demo.yml'
 
 permissions:
   contents: read

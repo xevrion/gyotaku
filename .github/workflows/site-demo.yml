@@ -1,0 +1,35 @@
+# Works out what the released app finds in the website's demo screenshots.
+# Lives only on the demo-video branch.
+name: site-demo
+
+on:
+  push:
+    branches: [demo-video]
+    paths:
+      - 'demo/site/**'
+      - 'demo/site-demo.sh'
+      - '.github/workflows/site-demo.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  ask:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: gyotaku
+        run: |
+          curl -fsSLo gyotaku.tar.gz https://github.com/xevrion/gyotaku/releases/download/v0.2.0/gyotaku-x86_64-linux.tar.gz
+          tar -xzf gyotaku.tar.gz
+          ./gyotaku-x86_64-linux/gyotaku --version
+      - name: ask
+        run: bash demo/site-demo.sh "$PWD/gyotaku-x86_64-linux" "$PWD/out"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-demo
+          path: out
+          if-no-files-found: error
