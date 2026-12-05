@@ -1,0 +1,7 @@
+cat1.jpg: Domestic shorthair cat portrait in grass.jpg, CC0, https://commons.wikimedia.org/wiki/File:Domestic_shorthair_cat_portrait_in_grass.jpg
+cat2.jpg: A curious kitten (Pixabay).jpg, CC0, https://commons.wikimedia.org/wiki/File:A_curious_kitten_(Pixabay).jpg
+cat3.jpg: Kitten sleeping.jpg, CC0, https://commons.wikimedia.org/wiki/File:Kitten_sleeping.jpg
+dog1.jpg: Labrador Retriever Chocolate puppy 04.jpg, CC0, https://commons.wikimedia.org/wiki/File:Labrador_Retriever_Chocolate_puppy_04.jpg
+dog2.jpg: Gun dog running on grass.JPG, CC0, https://commons.wikimedia.org/wiki/File:Gun_dog_running_on_grass.JPG
+pizza.jpg: Pizza 15.jpg, CC0, https://commons.wikimedia.org/wiki/File:Pizza_15.jpg
+lake.jpg: Lake Mountain Landscape.jpg, CC0, https://commons.wikimedia.org/wiki/File:Lake_Mountain_Landscape.jpg
