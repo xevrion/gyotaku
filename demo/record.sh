@@ -64,7 +64,7 @@ shot 0-hidden
 GW=$((WIDTH / 2 * 2)); GH=$((HEIGHT / 2 * 2))
 mark() { echo "$1 $(date +%s.%N)" >>"$OUT/marks.txt"; }
 mark rec
-ffmpeg -loglevel error -y -f x11grab -framerate 60 -video_size ${GW}x${GH} -i ":99+${X},${Y}" \
+ffmpeg -loglevel error -y -f x11grab -draw_mouse 0 -framerate 60 -video_size ${GW}x${GH} -i ":99+${X},${Y}" \
   -c:v libx264 -preset ultrafast -crf 10 -pix_fmt yuv420p "$OUT/raw.mp4" &
 REC=$!
 sleep 1.5
