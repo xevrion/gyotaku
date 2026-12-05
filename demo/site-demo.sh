@@ -14,7 +14,7 @@ printf "folders = ['%s']\nthreads = 4\npictures = true\n" "$PWD/shots" > ~/.conf
 "$BIN/gyotaku" index 2>&1 | tail -1
 
 for f in demo/site/*.jpg; do
-  "$BIN/gyotaku" ocr --boxes "$f" > "$OUT/$(basename "$f" .jpg).boxes.txt" 2>/dev/null
+  "$BIN/gyotaku" ocr --boxes "$f" > "$OUT/$(basename "$f" .jpg).boxes.txt" || echo "ocr failed on $f"
 done
 
 : > "$OUT/words.tsv"
