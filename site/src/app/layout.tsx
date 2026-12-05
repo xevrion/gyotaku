@@ -34,6 +34,8 @@ export const metadata: Metadata = {
     "OCR screenshot search",
     "find text in screenshots",
     "search text in images offline",
+    "search screenshots by image content",
+    "find a screenshot by what's in it",
     "macOS",
     "Linux",
     "Windows",
@@ -48,12 +50,12 @@ export const metadata: Metadata = {
     url: "/",
     siteName: "gyotaku",
     locale: "en_US",
-    title: "gyotaku: Ctrl F for your screenshots",
+    title: "gyotaku: search your screenshots by what's in them",
     description: DESCRIPTION,
   },
   twitter: {
     card: "summary_large_image",
-    title: "gyotaku: Ctrl F for your screenshots",
+    title: "gyotaku: search your screenshots by what's in them",
     description: DESCRIPTION,
   },
   robots: {

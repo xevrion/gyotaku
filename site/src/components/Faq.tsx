@@ -29,7 +29,11 @@ export const FAQ: FaqItem[] = [
   },
   {
     q: "Does anything leave my computer?",
-    text: "No. Screenshots are read on your own CPU and the index stays on your disk. The only network access is a one-time download of the text reading model and ONNX Runtime at setup, each checked against a pinned checksum. There's no telemetry and no update check.",
+    text: "No. Screenshots are read on your own CPU and the index stays on your disk. The only network access is a one-time download of the text reading model and ONNX Runtime at setup, and of the picture search model if you turn that on, each checked against a pinned checksum. There's no telemetry and no update check.",
+  },
+  {
+    q: "Can it find a screenshot by what's in the picture?",
+    text: "Yes, since 0.2. Turn on picture search in settings and typing cat, pizza or map also finds the screenshots showing one, even with no matching text. It runs OpenAI's CLIP model on your own CPU after a one-time 153 MB download. It's good at everyday things and weak on fine details, so picture matches always come after text matches and are marked as such.",
   },
   {
     q: "How is it different from Microsoft Recall or Rewind?",
@@ -45,7 +49,7 @@ export const FAQ: FaqItem[] = [
   },
   {
     q: "How much disk space does it take?",
-    text: "About 30 MB per 1,000 screenshots for the index and thumbnails, plus around 46 MB once for the model and runtime.",
+    text: "About 30 MB per 1,000 screenshots for the index and thumbnails, plus around 46 MB once for the model and runtime. Picture search, if you turn it on, adds a 153 MB model.",
   },
   {
     q: "Which languages can it read?",

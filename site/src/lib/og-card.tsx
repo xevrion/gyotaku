@@ -38,14 +38,20 @@ const TILES = [
   { title: "Bank alerts", lines: ["Your OTP is 482913", "Do not share it", "with anyone"], lit: -1 },
 ];
 
-export async function ogCard(sub: [string, string]) {
+// `picture`: the window shows a search only the picture can answer, "cat"
+// finding the demo's cat photo with the app's "looks like it" label, which is
+// what gyotaku 0.2.0 returns for it (assets/demo/pictures.ts).
+export async function ogCard(sub: [string, string], picture = false) {
   const dir = join(process.cwd(), "assets");
-  const [regular, semibold, wave] = await Promise.all([
+  const [regular, semibold, wave, cat] = await Promise.all([
     readFile(join(dir, "fonts/Inter-400.ttf")),
     readFile(join(dir, "fonts/Inter-600.ttf")),
     readFile(join(dir, "og-wave.jpg")),
+    readFile(join(process.cwd(), "src/assets/demo/pictures/cat.jpg")),
   ]);
   const waveSrc = `data:image/jpeg;base64,${wave.toString("base64")}`;
+  const catSrc = `data:image/jpeg;base64,${cat.toString("base64")}`;
+  const tileW = (WINDOW_W - PAD * 2 - 12) / 2;
 
   return new ImageResponse(
     (
@@ -125,11 +131,35 @@ export async function ogCard(sub: [string, string]) {
                 <circle cx="7" cy="7" r="4.5" />
                 <path d="M10.5 10.5 14 14" />
               </svg>
-              <span>invoice</span>
-              <span style={{ marginLeft: "auto", fontSize: 18, color: DIM }}>1 of 8</span>
+              <span>{picture ? "cat" : "invoice"}</span>
+              <span style={{ marginLeft: "auto", fontSize: 18, color: DIM }}>{picture ? "2 of 12" : "1 of 8"}</span>
             </div>
             <div style={{ display: "flex", gap: 12, padding: PAD }}>
-              {TILES.map((t, i) => (
+              {picture && (
+                <div style={{ position: "relative", width: tileW, height: TILE_H, display: "flex", borderRadius: 10, overflow: "hidden" }}>
+                  <img src={catSrc} width={tileW} height={TILE_H} style={{ width: tileW, height: TILE_H, objectFit: "cover" }} />
+                  <span
+                    style={{
+                      position: "absolute",
+                      left: 8,
+                      bottom: 8,
+                      background: PANEL,
+                      color: DIM,
+                      fontSize: 16,
+                      borderRadius: 6,
+                      padding: "3px 9px",
+                      boxShadow: `0 0 0 1px ${LINE}`,
+                    }}
+                  >
+                    looks like it
+                  </span>
+                </div>
+              )}
+              {(picture ? TILES.slice(0, 1) : TILES).map((t, idx) => {
+                // With the picture found, the text screenshot is the one
+                // that steps back.
+                const i = picture ? 1 : idx;
+                return (
                 <div
                   key={t.title}
                   style={{
@@ -154,7 +184,7 @@ export async function ogCard(sub: [string, string]) {
                     <span
                       key={line}
                       style={
-                        j === t.lit
+                        j === t.lit && !picture
                           ? { alignSelf: "flex-start", background: "rgba(255,116,56,0.18)", boxShadow: `inset 0 0 0 1px ${SHU}`, borderRadius: 4, padding: "1px 6px", margin: "0 -6px" }
                           : {}
                       }
@@ -163,7 +193,8 @@ export async function ogCard(sub: [string, string]) {
                     </span>
                   ))}
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>
