@@ -9,10 +9,10 @@ OUT="$2"
 mkdir -p "$OUT"
 
 export DISPLAY=:99
-Xvfb :99 -screen 0 2560x1440x24 -nolisten tcp >"$OUT/xvfb.log" 2>&1 &
+Xvfb :99 -screen 0 3200x1800x24 -nolisten tcp >"$OUT/xvfb.log" 2>&1 &
 sleep 2
-# Three times the pixels per point, so the window is drawn sharp and large.
-echo "Xft.dpi: ${DPI:-288}" | xrdb -merge
+# Twice the pixels per point, so the window is drawn sharp and large.
+export GPUI_X11_SCALE_FACTOR=2
 # No title bar: the app draws its own window.
 mkdir -p ~/.config/openbox
 cat >~/.config/openbox/rc.xml <<'EOF'
@@ -80,23 +80,28 @@ shot 1-open
 # 2. A word no screenshot says.
 xdotool type --delay 190 "cat"
 mark cat
-sleep 3.2
+sleep 2.4
 shot 2-cat
 
-# 3. More like the first one.
+# 3. Over to the photo, and more like that one.
+xdotool key Right
+sleep 0.35
+xdotool key Right
+mark moved
+sleep 0.7
 xdotool key ctrl+l
 mark like
-sleep 3.2
+sleep 2.8
 shot 3-like
 
 # 4. Filters from what was read.
 retype "has:link" 130
 mark link
-sleep 2.8
+sleep 2.3
 shot 4-has-link
 retype "is:textless" 120
 mark textless
-sleep 2.8
+sleep 2.5
 shot 5-textless
 
 sleep 1
