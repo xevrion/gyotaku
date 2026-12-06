@@ -4,6 +4,8 @@
 mod det;
 mod lookalikes;
 mod models;
+mod picture;
+mod qr;
 mod rec;
 
 use std::path::Path;
@@ -15,6 +17,7 @@ use image::RgbImage;
 use ort::session::{Session, builder::GraphOptimizationLevel};
 
 pub use models::{Download, models_dir, watch_downloads};
+pub use picture::{DIM as PICTURE_DIM, Pictures, Words};
 
 // Lines the recognizer isn't at least this sure about are mostly icons read as
 // letters. Paddle's default.
@@ -70,7 +73,10 @@ impl Ocr {
             return Ok(Vec::new());
         }
         let regions = det::detect(&mut self.det, img)?;
-        self.recognize(img, &regions)
+        let mut lines = self.recognize(img, &regions)?;
+        // What a QR code says, which no text model can read off it.
+        lines.extend(qr::codes(img));
+        Ok(lines)
     }
 
     /// Reads only the text that `known` doesn't already account for: the

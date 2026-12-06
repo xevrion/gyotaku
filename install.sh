@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs gyotaku from the latest release, or updates it.
 #
-#   curl -fsSL https://raw.githubusercontent.com/xevrion/gyotaku/main/install.sh | sh
+#   curl -fsSL https://gyotaku.app/install.sh | sh
 #
 # It downloads the build for this machine, checks it against the published
 # checksum, and puts gyotaku and gyotaku-app in ~/.local/bin. No root, and
@@ -149,7 +149,7 @@ EOF
 uninstall() {
     step "Removing gyotaku"
     stop_background
-    rm -f "$BIN_DIR/gyotaku" "$BIN_DIR/gyotaku-app"
+    rm -f "$BIN_DIR/gyotaku" "$BIN_DIR/gyotaku-app" "$BIN_DIR"/libonnxruntime*
     [ "$(uname -s)" = Darwin ] && rm -rf "$MAC_APP"
     remove_menu_entry
     say "Removed the programs from $BIN_DIR."
@@ -239,6 +239,18 @@ for bin in gyotaku gyotaku-app; do
     cp "$tmp/$name/$bin" "$BIN_DIR/.$bin.new"
     chmod 755 "$BIN_DIR/.$bin.new"
     mv -f "$BIN_DIR/.$bin.new" "$BIN_DIR/$bin"
+done
+# The macOS release carries ONNX Runtime, which gyotaku loads from beside
+# itself. Without it every first run downloads one instead. An older
+# version's library is removed once the new one is in place.
+for lib in "$tmp/$name"/libonnxruntime*; do
+    [ -f "$lib" ] || continue
+    base=$(basename "$lib")
+    cp "$lib" "$BIN_DIR/.$base.new"
+    mv -f "$BIN_DIR/.$base.new" "$BIN_DIR/$base"
+    for old in "$BIN_DIR"/libonnxruntime*; do
+        [ "$old" = "$BIN_DIR/$base" ] || rm -f "$old"
+    done
 done
 
 if [ "$os" = macos ]; then

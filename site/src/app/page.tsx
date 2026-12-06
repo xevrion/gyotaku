@@ -7,6 +7,7 @@ import { Header } from "@/components/Header";
 import { HeroInstall } from "@/components/HeroInstall";
 import InstallTabs from "@/components/InstallTabs";
 import Numbers from "@/components/Numbers";
+import { Pictures } from "@/components/Pictures";
 import { Testimonials } from "@/components/Testimonials";
 import SearchDemo from "@/components/SearchDemo";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -30,13 +31,14 @@ async function stars(): Promise<number> {
   }
 }
 
-const VERSION = "0.1.7";
+const VERSION = "0.2.0";
 
 // Everything gyotaku ever does over the network. Kept honest with the
 // README's Privacy section.
 const traffic = [
   { when: "setup", what: "text reading model", result: "once, checksum pinned" },
   { when: "setup", what: "ONNX Runtime", result: "once, checksum pinned" },
+  { when: "opt-in", what: "picture search model", result: "once, checksum pinned" },
   { when: "after", what: "your screenshots", result: "never leave" },
   { when: "after", what: "usage data", result: "never collected" },
 ];
@@ -65,14 +67,21 @@ export default async function Home() {
       <main id="top" className="overflow-x-clip">
         {/* Hero */}
         <Row as="section" inner={`flex flex-col items-center text-center ${INSET} pt-16 pb-16 sm:pt-24 sm:pb-20`}>
-          <h1 className="font-display mt-4 text-[2.9rem] leading-[1.02] text-ink min-[400px]:text-[3.3rem] sm:text-[4.5rem] sm:leading-[1]">
-            Ctrl F for your <span className="found">screenshots</span>
+          <a
+            href={`${REPO}/releases/tag/v${VERSION}`}
+            className="rounded-full border border-line px-3 py-1 text-[13px] text-dim transition-colors duration-150 hover:text-ink"
+          >
+            New in {VERSION}: search by what's in the picture
+          </a>
+
+          <h1 className="font-display mt-5 text-[2.6rem] leading-[1.04] text-ink min-[400px]:text-[3rem] sm:text-[4.25rem] sm:leading-[1.02]">
+            Search your screenshots by what's <span className="found">in them</span>
           </h1>
 
-          <p className="mt-5 max-w-[34rem] text-[17px] leading-relaxed text-dim sm:text-lg">
-            gyotaku reads the text in every screenshot on your computer, so you
-            can search your screenshots by any word you remember. Free, open
-            source and fully offline.
+          <p className="mt-5 max-w-[35rem] text-[17px] leading-relaxed text-dim sm:text-lg">
+            Ctrl F for your screenshots. Type a word you remember from one, or
+            just what's in the picture: cat, receipt, pizza. gyotaku finds it.
+            Free, open source and fully offline.
           </p>
 
           <div className="mt-8">
@@ -111,6 +120,10 @@ export default async function Home() {
           <p className="mt-3 text-right text-[12px] text-faint">
             Background: <i>The Great Wave off Kanagawa</i>, Hokusai, c. 1831
           </p>
+        </Row>
+
+        <Row inner={`${INSET} ${SPACE}`}>
+          <Pictures />
         </Row>
 
         <Row inner={`${INSET} ${SPACE}`}>

@@ -10,9 +10,9 @@ export const AUTHOR_URL = "https://github.com/xevrion";
 
 // The app version the site describes. Keep in step with the workspace
 // version in ../Cargo.toml when a release goes out.
-export const APP_VERSION = "0.1.7";
+export const APP_VERSION = "0.2.0";
 
-export const TITLE = "gyotaku: search your screenshots by text, offline";
+export const TITLE = "gyotaku: search your screenshots by text or by what's in them";
 // Written to fit a search result snippet (about 155 characters).
 export const DESCRIPTION =
-  "Search your screenshots by the text in them. Free, open source and offline, gyotaku finds any screenshot from a word you remember. macOS, Windows, Linux.";
+  "Search your screenshots by the text in them, or by what's in the picture. Free, open source and offline, for macOS, Windows and Linux.";

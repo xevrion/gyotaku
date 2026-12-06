@@ -56,7 +56,7 @@ fn to_cyrillic(c: char) -> Option<char> {
         .map(|&(cyr, _)| cyr)
 }
 
-/// Cyrillic and Cyrillic Supplement, every letter a living language uses.
+/// The Cyrillic and Cyrillic Supplement Unicode blocks, including historical characters.
 /// The model also knows the Extended blocks, but those are Church Slavonic,
 /// and from a screenshot more likely a misread.
 pub fn is_cyrillic(c: char) -> bool {

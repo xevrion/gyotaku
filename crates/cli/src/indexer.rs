@@ -45,6 +45,8 @@ const STILL_WRITING: Duration = Duration::from_secs(10);
 pub struct Indexer {
     pub index: Index,
     ocr: Ocr,
+    /// What each screenshot shows, while picture search is on.
+    pictures: Option<gyotaku_ocr::Pictures>,
 }
 
 impl Indexer {
@@ -52,7 +54,50 @@ impl Indexer {
         Ok(Self {
             index: Index::open_default()?,
             ocr: Ocr::new(threads, scripts)?,
+            pictures: None,
         })
+    }
+
+    /// Turns picture search on or off. On, the model downloads the first
+    /// time; if that fails it stays off and the error says why. One thread:
+    /// a second only saves a third of the time for more CPU in total, and
+    /// this is about using little.
+    pub fn set_pictures(&mut self, on: bool) -> Result<()> {
+        self.pictures = match (on, self.pictures.take()) {
+            (false, _) => None,
+            (true, Some(p)) => Some(p),
+            (true, None) => Some(gyotaku_ocr::Pictures::new(1)?),
+        };
+        Ok(())
+    }
+
+    /// Works out what up to `n` shots read without picture search show,
+    /// from their thumbnails, and returns how many there were. One that
+    /// can't be looked at gets a vector that matches nothing, so it isn't
+    /// tried again and again.
+    pub fn picture_some(&mut self, n: usize) -> Result<usize> {
+        let Some(pictures) = self.pictures.as_mut() else {
+            return Ok(0);
+        };
+        let todo = self.index.without_picture(n)?;
+        for (id, path) in &todo {
+            let img = gyotaku_core::thumb_path(path)
+                .ok()
+                .and_then(|thumb| image::open(thumb).ok())
+                .map(|img| img.to_rgb8())
+                .or_else(|| gyotaku_ocr::load_image(path).ok());
+            let vector = match img.map(|img| pictures.embed(&img)) {
+                Some(Ok(v)) => v,
+                Some(Err(e)) => {
+                    eprintln!("looking at {}: {e:#}", path.display());
+                    vec![0.0; gyotaku_ocr::PICTURE_DIM]
+                }
+                None => vec![0.0; gyotaku_ocr::PICTURE_DIM],
+            };
+            self.index.set_picture(*id, &vector)?;
+        }
+        platform::release_memory();
+        Ok(todo.len())
     }
 
     /// A new reader for changed settings. On an error (a script's model that
@@ -123,7 +168,14 @@ impl Indexer {
             height: img.height(),
             look: Some(look),
         };
-        self.index.insert(&shot, &lines)?;
+        let id = self.index.insert(&shot, &lines)?;
+        // Not worth failing the text over; the idle pass tries it again.
+        if let Some(pictures) = self.pictures.as_mut() {
+            match pictures.embed(&img) {
+                Ok(v) => self.index.set_picture(id, &v)?,
+                Err(e) => eprintln!("looking at {}: {e:#}", path.display()),
+            }
+        }
 
         drop(img);
         platform::release_memory();

@@ -9,7 +9,7 @@ Getting started
 The easiest way is the one-line install in PowerShell, which does all of
 this for you and adds gyotaku to the Start menu:
 
-    irm https://raw.githubusercontent.com/xevrion/gyotaku/main/install.ps1 | iex
+    irm https://gyotaku.app/install.ps1 | iex
 
 By hand:
 

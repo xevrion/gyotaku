@@ -1,6 +1,6 @@
 # Installs gyotaku on Windows from the latest release, or updates it.
 #
-#   irm https://raw.githubusercontent.com/xevrion/gyotaku/main/install.ps1 | iex
+#   irm https://gyotaku.app/install.ps1 | iex
 #
 # It downloads the Windows build, checks it against the published checksum,
 # puts it in %LOCALAPPDATA%\Programs\gyotaku, adds it to the Start menu and
@@ -8,7 +8,7 @@
 #
 # To remove it again (your screenshots are never touched):
 #
-#   $env:GYOTAKU_UNINSTALL = 1; irm https://raw.githubusercontent.com/xevrion/gyotaku/main/install.ps1 | iex
+#   $env:GYOTAKU_UNINSTALL = 1; irm https://gyotaku.app/install.ps1 | iex
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
