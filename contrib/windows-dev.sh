@@ -3,7 +3,7 @@
 # pre-release, for trying a change on a Windows machine without waiting for
 # CI. On that machine, in PowerShell:
 #
-#   $env:GYOTAKU_CHANNEL = 'dev'; irm https://raw.githubusercontent.com/xevrion/gyotaku/main/install.ps1 | iex
+#   $env:GYOTAKU_CHANNEL = 'dev'; irm https://gyotaku.app/install.ps1 | iex
 #
 # Needs: rustup target add x86_64-pc-windows-msvc, cargo install cargo-xwin,
 # clang and lld (for clang-cl and lld-link), and gh, signed in. The first run
@@ -83,4 +83,4 @@ gh release upload dev "$dist/$name.zip" "$dist/$name.zip.sha256" --clobber --rep
 gh release edit dev --repo xevrion/gyotaku --prerelease --latest=false --notes \
     "Rolling Windows test build of $(git rev-parse --short HEAD)$(git diff --quiet || echo ' plus local changes'), built on Linux. Not for everyday use: install a [release](https://github.com/xevrion/gyotaku/releases/latest) instead."
 echo "done. on the Windows machine:"
-echo "  \$env:GYOTAKU_CHANNEL = 'dev'; irm https://raw.githubusercontent.com/xevrion/gyotaku/main/install.ps1 | iex"
+echo "  \$env:GYOTAKU_CHANNEL = 'dev'; irm https://gyotaku.app/install.ps1 | iex"

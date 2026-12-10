@@ -51,6 +51,8 @@ pub fn default_key(name: &str) -> Option<&'static str> {
         "open" => Some("cmd-o"),
         "reveal" => Some("cmd-shift-o"),
         "similar" => Some("cmd-e"),
+        "like" => Some("cmd-l"),
+        "open_link" => Some("cmd-shift-l"),
         "mark_all" => Some("cmd-shift-a"),
         // Tested on a real Mac keyboard: Cmd+Delete fires this, the
         // mechanical Cmd swap of the shared Ctrl default.
@@ -375,6 +377,28 @@ pub fn keep_reading() {
     std::thread::spawn(start_reader);
 }
 
+/// Quit from the menu bar means all of gyotaku: the reader was started by
+/// the app, and opening gyotaku again starts it again. `ps` makes sure that
+/// pid is still the reader.
+pub fn stop_reader() {
+    let Some(pid) = gyotaku_core::status::reader_pid() else {
+        return;
+    };
+    let is_reader = Command::new("ps")
+        .args(["-p", &pid.to_string(), "-o", "comm="])
+        .output()
+        .is_ok_and(|out| {
+            String::from_utf8_lossy(&out.stdout)
+                .trim()
+                .ends_with("/gyotaku")
+        });
+    if is_reader && let Ok(pid) = i32::try_from(pid) {
+        unsafe {
+            libc::kill(pid, libc::SIGTERM);
+        }
+    }
+}
+
 fn start_reader() {
     if gyotaku_core::status::reader_running() {
         return;
@@ -449,18 +473,45 @@ fn xml(text: &str) -> String {
 }
 
 // Screenshot folders. macOS itself saves them to the Desktop, which the
-// shared defaults already offer.
+// shared defaults already offer, unless the Screenshot app's options (or
+// `defaults write`) were used to send them somewhere else.
 
-/// The folder each of the common mac screenshot tools uses by default, most
+/// Where macOS saves its own screenshots when that was changed, then the
+/// folder each of the common mac screenshot tools uses by default, most
 /// specific first. Tools nobody has installed simply never show up, since
 /// only folders that exist are offered.
 pub fn tool_folders(home: &Path) -> Vec<PathBuf> {
-    vec![
-        home.join("Pictures/Shottr"),
-        home.join("Pictures/CleanShot X"),
-        home.join("Pictures/Shots"),
-        home.join("Pictures/Monosnap"),
-    ]
+    let chosen = std::process::Command::new("defaults")
+        .args(["read", "com.apple.screencapture", "location"])
+        .output()
+        .ok()
+        .filter(|out| out.status.success())
+        .and_then(|out| screencapture_folder(&String::from_utf8_lossy(&out.stdout), home))
+        // The whole home folder is never offered, whatever was chosen.
+        .filter(|folder| !gyotaku_core::too_broad(folder));
+    chosen
+        .into_iter()
+        .chain([
+            home.join("Pictures/Shottr"),
+            home.join("Pictures/CleanShot X"),
+            home.join("Pictures/Shots"),
+            home.join("Pictures/Monosnap"),
+        ])
+        .collect()
+}
+
+/// The folder in what `defaults read com.apple.screencapture location`
+/// printed: a path, sometimes with `~` for home. Unset, the command fails
+/// and there's nothing to parse.
+fn screencapture_folder(printed: &str, home: &Path) -> Option<PathBuf> {
+    let path = printed.trim();
+    if path.is_empty() {
+        return None;
+    }
+    Some(match path.strip_prefix('~') {
+        Some(rest) => home.join(rest.trim_start_matches('/')),
+        None => PathBuf::from(path),
+    })
 }
 
 /// Convert the backend's pinch increments to the scale since gesture start.
@@ -487,10 +538,30 @@ mod tests {
 
     #[test]
     fn mac_tools_each_have_a_folder() {
+        // After wherever macOS itself was told to save, when it was.
         let folders = tool_folders(Path::new("/home/me"));
-        assert!(folders[0].ends_with("Pictures/Shottr"));
-        assert!(folders[1].ends_with("Pictures/CleanShot X"));
-        assert!(folders[2].ends_with("Pictures/Shots"));
-        assert!(folders[3].ends_with("Pictures/Monosnap"));
+        let tools = &folders[folders.len() - 4..];
+        assert!(tools[0].ends_with("Pictures/Shottr"));
+        assert!(tools[1].ends_with("Pictures/CleanShot X"));
+        assert!(tools[2].ends_with("Pictures/Shots"));
+        assert!(tools[3].ends_with("Pictures/Monosnap"));
+    }
+
+    #[test]
+    fn the_folder_macos_was_told_to_save_to_is_read() {
+        let home = Path::new("/Users/me");
+        assert_eq!(
+            screencapture_folder("/Users/me/Documents/Shots\n", home),
+            Some(PathBuf::from("/Users/me/Documents/Shots"))
+        );
+        assert_eq!(
+            screencapture_folder("~/Documents/My Shots\n", home),
+            Some(PathBuf::from("/Users/me/Documents/My Shots"))
+        );
+        assert_eq!(
+            screencapture_folder("~\n", home),
+            Some(PathBuf::from("/Users/me"))
+        );
+        assert_eq!(screencapture_folder("\n", home), None);
     }
 }

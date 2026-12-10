@@ -97,7 +97,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends build-essential pkg-config \
             libfontconfig-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev
       # rustup is on the runner, rust-toolchain.toml picks the version
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --locked -- -D warnings
       - run: cargo test --workspace --locked
@@ -162,6 +162,18 @@ jobs:
         run: |
           ./target/ci/gyotaku ocr tests/fixtures/settings.png --threads 2 | tee ocr.txt
           grep -q "cores per screenshot" ocr.txt
+          # And what a QR code says, which the text models can't read.
+          ./target/ci/gyotaku ocr tests/fixtures/qr.png --threads 2 | tee qr.txt
+          grep -q "https://gyotaku.app/qr-test" qr.txt
+      # Picture search: bars.png shows a bar chart and says neither word, so
+      # ranking it first takes the picture model and its tokenizer both
+      # working. A 153 MB download, so on one distro only.
+      - name: find a picture by what it shows
+        if: matrix.name == 'ubuntu 22.04'
+        shell: bash
+        run: |
+          ./target/ci/gyotaku picture "bar chart" tests/fixtures/settings.png tests/fixtures/bars.png | tee picture.txt
+          head -1 picture.txt | grep -q "bars.png"
 
   # The one check branch protection requires. A job skipped by its `if`
   # reports under its unexpanded name, so requiring the distro jobs directly

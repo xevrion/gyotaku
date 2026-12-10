@@ -31,8 +31,8 @@ on:
 
 env:
   CARGO_TERM_COLOR: always
-  ORT_VERSION: 1.28.2
-  ORT_SHA256: c4eedd29489d5feca21866d054638416f3655bf6b18851b3b6b85c8313e95c35
+  ORT_VERSION: 1.28.0
+  ORT_SHA256: 18370c375f07357fa5874344a9d9ac17e6b6fe1eb18b1dd209d79483b4470257
 
 permissions:
   contents: read
@@ -53,17 +53,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: build
         run: cargo build --release --locked
       - name: test
         run: cargo test --release --locked --workspace
-      # Microsoft's own build, checked against the same hash the app pins.
+      # Microsoft's own build from its NuGet package, mirrored in this
+      # project's models release, checked against the same hash the app pins.
       - name: onnx runtime
         run: |
-          curl -sSfLo ort.zip "https://github.com/microsoft/onnxruntime/releases/download/v$ORT_VERSION/onnxruntime-win-x64-$ORT_VERSION.zip"
-          echo "$ORT_SHA256  ort.zip" | sha256sum -c -
-          unzip -q -j ort.zip "onnxruntime-win-x64-$ORT_VERSION/lib/onnxruntime.dll" -d target/release
+          curl -sSfLo ort.zip "https://github.com/xevrion/gyotaku/releases/download/models-v1/onnxruntime-$ORT_VERSION-win-x64.zip"
+          unzip -q -j ort.zip runtimes/win-x64/native/onnxruntime.dll -d target/release
+          echo "$ORT_SHA256  target/release/onnxruntime.dll" | sha256sum -c -
       # onnxruntime.dll needs the Visual C++ runtime, which a fresh Windows
       # doesn't have. Microsoft allows shipping these beside the program.
       - name: visual c++ runtime
@@ -77,6 +78,13 @@ jobs:
         run: |
           ./target/release/gyotaku.exe ocr tests/fixtures/settings.png --threads 2 | tee ocr.txt
           grep -q "cores per screenshot" ocr.txt
+      # Picture search: bars.png shows a bar chart and says neither word, so
+      # ranking it first takes the picture model and its tokenizer both
+      # working.
+      - name: find a picture by what it shows
+        run: |
+          ./target/release/gyotaku.exe picture "bar chart" tests/fixtures/settings.png tests/fixtures/bars.png | tee picture.txt
+          head -1 picture.txt | grep -q "bars.png"
       - name: package
         run: |
           mkdir -p dist/gyotaku
@@ -118,9 +126,38 @@ jobs:
           $shots = (Resolve-Path tests\fixtures).Path
           $cfg = Join-Path $env:APPDATA 'gyotaku\config'
           New-Item -ItemType Directory -Force $cfg | Out-Null
-          "folders = ['$shots']`ntheme = 'dark'`nthreads = 2" | Set-Content (Join-Path $cfg 'config.toml')
+          $toml = Join-Path $cfg 'config.toml'
+          # Replaced the way the app saves it, written beside it and renamed over.
+          function Folders($list) {
+            $quoted = ($list | ForEach-Object { "'$_'" }) -join ', '
+            "folders = [$quoted]`ntheme = 'dark'`nthreads = 2" | Set-Content "$toml.tmp"
+            [System.IO.File]::Move("$toml.tmp", $toml, $true)
+          }
+          function Extra($name) {
+            $dir = Join-Path $env:RUNNER_TEMP "$name shots"
+            New-Item -ItemType Directory -Force $dir | Out-Null
+            Copy-Item tests\fixtures\settings.png (Join-Path $dir "$name.png")
+            $dir
+          }
+          function Found($name) {
+            foreach ($i in 1..30) {
+              if ((& .\dist\gyotaku\gyotaku.exe search cores 2>$null) -match "$name\.png") { return $true }
+              Start-Sleep -Seconds 2
+            }
+            $false
+          }
+          Folders @($shots)
 
           Start-Process .\dist\gyotaku\gyotaku-app.exe
+          # A folder added while the reader is still getting ready (the
+          # models download on a first run) is read without a restart.
+          $status = Join-Path $data 'reader.status'
+          foreach ($i in 1..300) {
+            if ((Get-Content $status -ErrorAction SilentlyContinue) -match 'getting the text reader ready') { break }
+            Start-Sleep -Milliseconds 50
+          }
+          $early = Extra 'early'
+          Folders @($shots, $early)
           Start-Sleep -Seconds 2
           Alive; Shot '0-first-run'
           $found = $false
@@ -129,9 +166,39 @@ jobs:
             if ($hits) { $found = $true; break }
             Start-Sleep -Seconds 2
           }
-          Get-Content (Join-Path $data 'reader.status') -ErrorAction SilentlyContinue
+          Get-Content $status -ErrorAction SilentlyContinue
+          if (-not $found) { Get-Content (Join-Path $data 'watch.log'); Shot '0-never-read'; throw 'the app never got the screenshot read' }
+          $readEarly = Found 'early'
+          # And one added once it's caught up.
+          $late = Extra 'late'
+          Folders @($shots, $early, $late)
+          $readLate = Found 'late'
           Get-Content (Join-Path $data 'watch.log') -ErrorAction SilentlyContinue
-          if (-not $found) { Shot '0-never-read'; throw 'the app never got the screenshot read' }
+          if (-not $readEarly) { throw 'a folder added while the reader was starting was never read' }
+          if (-not $readLate) { throw 'a folder added while the reader was running was never read' }
+
+          # An image that's copied and never saved, the way Win+Shift+S
+          # leaves one: with the setting on, the reader should keep it. A
+          # resized fixture, so it isn't a picture gyotaku already has, put
+          # on the real clipboard from a single-threaded apartment, which
+          # the clipboard needs.
+          $copies = Join-Path $env:RUNNER_TEMP 'copied'
+          $quoted = (@($shots, $early, $late) | ForEach-Object { "'$_'" }) -join ', '
+          "folders = [$quoted]`ntheme = 'dark'`nthreads = 2`nclipboard = true`nclipboard_folder = '$copies'" | Set-Content "$toml.tmp"
+          [System.IO.File]::Move("$toml.tmp", $toml, $true)
+          Start-Sleep -Seconds 3
+          $fixture = (Resolve-Path tests\fixtures\bars.png).Path
+          powershell.exe -STA -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms, System.Drawing; `$full = [System.Drawing.Image]::FromFile('$fixture'); `$small = New-Object System.Drawing.Bitmap `$full, 450, 280; [System.Windows.Forms.Clipboard]::SetImage(`$small)"
+          # The copy itself has to work too: a watcher that opens the
+          # clipboard too eagerly makes SetImage fail in the app that copied.
+          if ($LASTEXITCODE -ne 0) { throw 'copying an image failed while gyotaku was watching the clipboard' }
+          $kept = $false
+          foreach ($i in 1..20) {
+            if (Get-ChildItem $copies -Filter *.png -ErrorAction SilentlyContinue) { $kept = $true; break }
+            Start-Sleep -Seconds 1
+          }
+          Get-ChildItem $copies -ErrorAction SilentlyContinue
+          if (-not $kept) { Get-Content (Join-Path $data 'watch.log') -ErrorAction SilentlyContinue; throw "a copied image wasn't saved" }
 
           # The window was opened before anything was searchable; summoning
           # it again shows the grid.
@@ -162,7 +229,16 @@ jobs:
           Alive; Shot '7-reopened'
           $now = @((Get-Process gyotaku-app).Id)
           if ($now.Count -ne 1 -or $now[0] -ne $first) { throw "a second launch didn't hand over to the running copy" }
-          Get-Process gyotaku-app | Stop-Process -Force
+          # Quitting ends the reader as well, not only the window app.
+          if (-not (Get-Process gyotaku -ErrorAction SilentlyContinue)) { throw 'the reader is not running' }
+          [System.Windows.Forms.SendKeys]::SendWait('^q')
+          foreach ($i in 1..20) {
+            if (-not (Get-Process gyotaku-app, gyotaku -ErrorAction SilentlyContinue)) { break }
+            Start-Sleep -Milliseconds 250
+          }
+          $left = Get-Process gyotaku-app, gyotaku -ErrorAction SilentlyContinue
+          $left | Stop-Process -Force
+          if ($left) { throw "still running after quitting: $(($left | ForEach-Object Name) -join ', ')" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

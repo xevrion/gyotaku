@@ -23,6 +23,7 @@ The window opens on the monitor being worked on wherever the system can say whic
 | Partial matching | Any substring matches. `nutsmp` finds `donutsmp.net`, and `invoi` finds `invoice`. Words the OCR misread slightly remain findable from their correct parts. |
 | Misread words | After the exact matches come near matches, screenshots where a word was read with one look-alike character in place of another: `0RDER` for `order`, `rnodern` for `modern`, `E0425` for `EO425`. They are labelled `near match`, and the text is shown exactly as it was read. Words under four characters only match exactly. |
 | Multiple words | All words must appear in the screenshot, in any order and on any line. `invoice march` matches a screenshot containing both. |
+| QR codes | What a QR code in a screenshot says, usually a link, is read and searched like its text, highlighted on the code itself. It counts for `has:link`, and Ctrl+Shift+L opens it. |
 | Case | Matching is case-insensitive. |
 | Special characters | Input is always treated as literal text. `c++`, `NOT` and unbalanced quotes are valid queries. |
 | Short words | Words of one or two characters are supported. The index is built from three-character sequences, so these are matched by scanning the results of the other terms. |
@@ -32,7 +33,7 @@ While a query is active, each thumbnail is dimmed and the matched lines are high
 
 ### Filters
 
-A word of the form `key:value` with one of the keys below narrows the results by where or when a screenshot was taken. Filters combine with words and with each other, and are shown dimmed in the search box once they are complete. A query made only of filters, such as `date:today`, lists every screenshot they allow, newest first.
+A word of the form `key:value` with one of the keys below narrows the results by where or when a screenshot was taken, or by what kind of screenshot it is. Filters combine with words and with each other, and are shown dimmed in the search box once they are complete. A query made only of filters, such as `date:today`, lists every screenshot they allow, newest first.
 
 | Filter | Matches |
 |---|---|
@@ -40,6 +41,13 @@ A word of the form `key:value` with one of the keys below narrows the results by
 | `date:<when>` | Screenshots taken during that time. |
 | `before:<when>` | Screenshots taken before it starts. |
 | `after:<when>` | Screenshots taken from the time it starts onward. `after:2026-08` includes August. |
+| `is:phone` | Screenshots shaped like a phone screen: at least 3 tall for every 2 wide. |
+| `is:wide` | Screenshots at least a fifth wider than tall, like a desktop or a window. |
+| `is:textless` | Screenshots with no readable text in them: photos, drawings, blank pages. |
+| `has:link` | Screenshots whose text holds a link, written with `https://` or as a bare address like `github.com/xevrion`. File names such as `main.rs` and `README.md` don't count. |
+| `has:email` | Screenshots whose text holds an email address. |
+| `has:secret` | Screenshots whose text holds something worth not keeping: a card number (the right length for its network, and passing its checksum), an API key or token (by how GitHub, OpenAI, AWS, Stripe, Slack, Google and npm start theirs, plus private keys and signed tokens), a one-time code next to the words that come with one, or a password written out after `password:`. Meant for looking them over and [moving them to the trash](#moving-screenshots-to-the-trash). Finding none doesn't mean there are none. |
+| `like:<number>` | Screenshots that look like the one with that number, best first. Written by Ctrl+L on a selected screenshot, see [Pictures](#pictures). |
 
 `<when>` is one of:
 
@@ -82,6 +90,8 @@ Screenshots of the same thing taken close together, like a chat captured a few t
 | Ctrl+Shift+O | Show the file in its folder | Same |
 | Ctrl+, | Open settings | |
 | Ctrl+E | Show or hide the [similar screenshots](#similar-screenshots) folded behind the selected one | |
+| Ctrl+L | Find [screenshots like the selected one](#pictures), with picture search on | |
+| Ctrl+Shift+L | Open the first link in the selected screenshot's text in the browser, and say which | Same |
 | Shift+Arrow keys | Mark a run of screenshots | |
 | Ctrl+Shift+A | Mark every result of the current search | |
 | Ctrl+Delete | Move the marked screenshots, or the selected one, to the trash | Move this screenshot to the trash |
@@ -127,6 +137,7 @@ Open settings with Ctrl+,.
 | Save copied images | Off by default. Saves every image copied to the clipboard into its own folder, so images that were never saved anywhere become searchable. See [Copied images](#copied-images). |
 | Read Devanagari | Off by default. Also reads Hindi, Marathi, Nepali and other text in Devanagari. See [Other scripts](#other-scripts). |
 | Read Bengali | Off by default. Also reads Bangla, Assamese and other text in the Bengali script. See [Other scripts](#other-scripts). |
+| Search pictures too | Off by default. Also finds screenshots by what they show ("cat", "map", "receipt"), not only by their text. See [Pictures](#pictures). Stored as `pictures` in the config. |
 | Cores per screenshot | Number of CPU cores used to read a single screenshot. Higher values are faster; lower values leave more capacity for other work. Indexing always runs at idle priority. |
 | Thumbnail cache | Clears cached thumbnails. They are regenerated on demand. |
 | Shortcuts | Lists every keyboard shortcut. Select a command and press Enter, then press the new keys; Escape cancels and Delete restores the default. New keys must include Ctrl, Alt or Super (or be a function key) and must not already be in use. Navigation keys (Escape, Enter, arrows, Page Up and Page Down, Shift+arrows) are fixed. |
@@ -183,6 +194,7 @@ Nothing watches the clipboard while the setting is off, and only images are ever
 | Wayland | `wl-paste --watch`, through the compositor's data control protocol | `wl-clipboard`, and a compositor with data control (wlroots based compositors, KDE Plasma and niri have it; GNOME does not) |
 | X11 | XFixes selection events, read with `xclip` | `xclip` |
 | Windows | A clipboard format listener | Nothing |
+| macOS | The pasteboard's change count, checked once a second (macOS has no notification for it). Copies marked concealed, transient or auto-generated ([nspasteboard.org](https://nspasteboard.org)) are skipped | Nothing |
 
 Because only the background indexer watches the clipboard, copied images are saved only while it runs. Messages about the clipboard watcher appear in its log (`journalctl --user -u gyotaku-watch` on systemd).
 
@@ -205,6 +217,26 @@ To check a single image: `gyotaku ocr --script devanagari path/to/screenshot.png
 **Read Bengali** works the same way for Bangla, Assamese and other text in the Bengali script, with `scripts = ["bengali"]` in `config.toml` and `--script bengali` on the command line. Its model is a 54 MB download and is much slower than the others: a screenshot full of Bangla took 3.1 to 3.3 s to read instead of 0.75 s, and one with no Bangla in it 0.9 s instead of 0.6 s. A large library of Bangla screenshots takes a while to read the first time: a dense page can take tens of seconds on a laptop. Search works on what has been read so far while the rest is read in the background.
 
 Both scripts can be on together. Each screenshot is then read as whichever of the two most of its lines turn out to be in, so the order of the names in `scripts` does not matter. See [Performance](performance.md#other-scripts).
+
+## Pictures
+
+With **Search pictures too** enabled, a search also finds screenshots by what is in them: `cat` finds the one with a cat in it even when no text says so. It uses OpenAI's CLIP ViT-B/32 model, running on the CPU. In `config.toml` this is:
+
+```toml
+pictures = true
+```
+
+- **Download:** enabling it downloads the model the first time, 153 MB, from this repository's releases with Hugging Face as a fallback, each file checked against a pinned SHA-256.
+- **New screenshots:** each one is looked at right after its text is read, which adds about 60 ms.
+- **Older screenshots:** looked at from their thumbnails once the indexer has nothing else to do, a few at a time, and only while the computer is plugged in. A library of 10,000 takes roughly 10 to 20 minutes of one core in total.
+- **Results:** picture matches always come after text matches, are labelled "looks like it", and follow the same filters (`in:`, `date:`). Words under three letters don't search pictures.
+- **Memory:** the window loads the part of the model that reads the query (about 200 MB) on the first search that needs it, and lets it go when the window is hidden.
+
+**Screenshots like this one.** With a screenshot selected, Ctrl+L (Cmd+L on macOS) searches for the ones that look most like it, best first: the other shots of the same app, page or kind of thing. It puts `like:` and the screenshot's number in the search box, so it combines with words and filters (`like:412 in:discord`) and is removed like anything else typed. It needs picture search on, and works for screenshots that have been looked at.
+
+CLIP knows common things well (animals, food, charts, maps, people, code, forms) and is weaker on fine distinctions: "terminal error" can bring up a dark chat window. Exact text in a screenshot is always the better thing to search for. Turning it off stops looking at new screenshots and goes back to text alone; what was already looked at is kept, so turning it back on is instant.
+
+To score a few images against a query by hand: `gyotaku picture "a cat" one.png two.png`.
 
 ## Command-line interface
 

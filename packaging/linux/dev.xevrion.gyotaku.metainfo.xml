@@ -56,6 +56,9 @@
     <keyword>search</keyword>
   </keywords>
   <releases>
+    <release version="0.2.0" date="2026-12-05"/>
+    <release version="0.1.8" date="2026-12-04"/>
+    <release version="0.1.7" date="2026-10-25"/>
     <release version="0.1.6" date="2026-10-07"/>
     <release version="0.1.5" date="2026-10-06"/>
     <release version="0.1.4" date="2026-10-06"/>

@@ -97,6 +97,35 @@ tested by hiding every gpu driver (`VK_ICD_FILENAMES` pointing at Mesa's lavapip
 
 5159 files, 5136 searchable, 23 skipped (all 1x1 to 8x3 px junk), 0 failures. 43m21s at 6 threads, 288 MB peak. index 22 MB, thumbnails 130 MB.
 
+### picture search (what a shot shows, not what it says)
+
+asked for under the launch post more than anything else. measured on an apple silicon mac (12 cores, macos 27), CPU only, python onnxruntime 1.32 for the bakeoff and the app's own ort 1.28 after:
+
+| model | download | picture, 1 thread | memory | hit@5 / MRR, 22 queries over 55 shots | license |
+|---|---|---|---|---|---|
+| CLIP ViT-B/32 int8 (Xenova) | 153 MB | 47 ms | 205 MB | 0.95 / 0.88 | MIT |
+| MobileCLIP-S0 fp32 vision | 88 MB | 97 ms | 151 MB | 0.95 / 0.88 | apple's, not open |
+| MobileCLIP-S0 int8 vision | 12 MB | 153 ms | 121 MB | 0.18 / 0.15, broken export | apple's |
+| SigLIP base int8 | 205 MB | 178 ms | 226 MB | 1.00 / 0.97 | apache 2.0 |
+
+the "mobile" model is twice as slow as CLIP on a CPU, and int8 isn't faster than fp32 here, only smaller. SigLIP is clearly better and costs 4x the CPU per shot, so CLIP it is, at one thread: two threads cut the wait by a third but burn 1.3x the CPU. the vocabulary isn't shipped: CLIP's vocab.json is rebuilt exactly from merges.txt (bytes, bytes with `</w>`, one per merge, two markers).
+
+in the app: 57 ms a shot from the image already decoded for OCR, the older ones from their 480 px thumbnails while idle and plugged in. stored as int8 with one scale per shot (516 bytes), which keeps 91 to 96% of the top five that floats give.
+
+CLIP scores are small and close together: a cat and "cat" score 0.24 to 0.28, an unrelated shot 0.20 to 0.25. tuned on 21 labelled queries over the 33 made-up shots: a floor of 0.235 plus "within 0.03 of the best" found something right for 19 of 21 queries at 74% precision. it misses "terminal error" (a dark chat scores higher) and "chat conversation", which is why picture matches always come after text ones and say so.
+
+### secrets (`has:secret`)
+
+the jev idea, but local: card numbers (15 or 16 digits, a real network's start, luhn), keys by how their issuer starts them (github, openai, aws, stripe, slack, google, npm, private keys, jwts), one-time codes only next to the words that come with them, `password:` followed by a value that isn't a row of dots. every rule needs more than a shape because the trash is one key away. measured through the real reader: 8 made-up screenshots with fake secrets (card form, sms code, big login code, two .env files, `gh auth token`, a pem key, a curl with a bearer token), all 8 found; 2 decoys (an order page full of numbers and a phone number, a login form) not; and 0 of 66 real screenshots flagged. what the reader taught: it gives `DB_PASSWORD` back as `DB_PASSW0RD`, so the word is matched with zeros read as o.
+
+### QR codes
+
+the text models read a QR code as noise, so the link in it was never in the index. `rqrr` (pure rust) on grey pixels, shrunk to 1600 px on the long side first: 45 ms on a 3024x1964 shot with no code in it (nearly all of them), 8 ms on a 640x480 one with a code, on the same apple silicon mac. each code becomes a line with its own box, so search, the highlight, `has:link` and opening the link all just work.
+
+### links in the text (`has:link`, `has:email`)
+
+an address bar says `github.com/xevrion`, not `https://`, so a bare domain has to count as a link, and then `main.rs`, `README.md` and `v1.2.sh` must not. the rule: a host shaped like one, ending in something sites end in, with the endings that are mostly file extensions (rs, md, py, sh, js, ts, go) left out. on 66 real screenshots from a mac (desktop and screenshots folder): 22 had links, 26 different ones, every one a real site, no false positives. it misses `docs.rs` and friends by design.
+
 ### design direction
 
 the screenshots are the colour, the chrome around them stays quiet: off white or near black, IBM Plex Sans (a nod to the name through its JP sibling, and not on the list of fonts already used). the one memorable move comes from the name: while you search, every print is inked dark and only the words you typed stay lit, pressed in with a quick fade. nothing animates on its own, motion only answers what you did.
@@ -110,7 +139,7 @@ the screenshots are the colour, the chrome around them stays quiet: off white or
 - a vertical-text pass, and a model with devanagari so hindi screenshots work
 - batch several screenshots through the detector at once during backfill
 - mac and windows: the core and ui are portable, the watcher and overlay aren't yet
-- search by what's in the picture, not just its text ("the screenshot with a cat"): a small clip-style image embedding per shot, stored next to the fts index, queried with the text side of the same model. has to stay local, opt-in (the model is a download of its own), and cheap on cpu, so a small model and the same idle-priority backfill. asked about on X by @jabr7_isaf, 2026-10-05. thread notes: rank as a hybrid of the fts (bm25) score and image similarity; pick a small, low-dimension model newer than original clip (mobileclip / siglip class) and keep it resident only while the window is. no hnsw needed at this scale: 10k shots x 256 dims x int8 is 2.5 MB, and a flat scan of that is well under a millisecond, so the 1 to 10 ms budget holds without an index that has to live in ram
+- (done 2026-12-04, see "picture search" above) search by what's in the picture, not just its text ("the screenshot with a cat"): a small clip-style image embedding per shot, stored next to the fts index, queried with the text side of the same model. has to stay local, opt-in (the model is a download of its own), and cheap on cpu, so a small model and the same idle-priority backfill. asked about on X by @jabr7_isaf, 2026-10-05. thread notes: rank as a hybrid of the fts (bm25) score and image similarity; pick a small, low-dimension model newer than original clip (mobileclip / siglip class) and keep it resident only while the window is. no hnsw needed at this scale: 10k shots x 256 dims x int8 is 2.5 MB, and a flat scan of that is well under a millisecond, so the 1 to 10 ms budget holds without an index that has to live in ram
 - clipboard-only screenshots (asked on X by @pantharshit007, 2026-10-05: "more than half of my ss are in my clipboard"). opt-in, off by default: watch the clipboard for images and save each one into its own folder (`~/Pictures/gyotaku clipboard` or similar) that's indexed like any other. per platform: `wl-paste --watch` on wayland, xfixes selection events on x11, AddClipboardFormatListener on windows. skip anything a password manager marks as sensitive (`x-kde-passwordManagerHint`, windows' ExcludeClipboardContentFromMonitorProcessing), skip duplicates by hash, and cap the folder's size so it can't fill a disk
 - handwritten notes (asked on X by @jacintosalz, 2026-10-06). PP-OCRv6 is trained on printed text, so neat print mostly reads and messy handwriting mostly doesn't. first measure it on real photos of notes and screenshots of handwriting, then if it's worth it, a handwriting recognizer as an optional second pass, only on images the first pass found little text in
 - a shortcuts page in settings: every key listed, click one and press the new combo to rebind it, conflicts flagged, reset to default. saved to config.toml under `[keys]` so it can be edited by hand too

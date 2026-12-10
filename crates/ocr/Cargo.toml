@@ -14,13 +14,12 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 # Loaded at run time from Microsoft's own build rather than linked, see
 # models::runtime for why. Nothing to download or link at build time.
 ort = { version = "=2.0.0-rc.13", default-features = false, features = ["load-dynamic", "api-27"] }
+# QR codes, which the text models can't read. Pure Rust, no image crate of
+# its own: it's handed grey pixels.
+rqrr = { version = "0.10", default-features = false }
 sha2 = "0.11"
 ureq = "3"
 
-# Microsoft ships the runtime as a .tgz for Linux and a .zip for Windows.
-[target.'cfg(not(windows))'.dependencies]
-flate2 = "1"
-tar = { version = "0.4", default-features = false }
-
-[target.'cfg(windows)'.dependencies]
-zip = { version = "8", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+# The runtime comes zipped, from this project's mirror or Microsoft's NuGet
+# package.
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
