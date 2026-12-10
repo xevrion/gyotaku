@@ -128,6 +128,7 @@ impl Ocr {
         // instead of nearly double. Each extra reader is asked on its own,
         // about the default reader's lines and not about what another extra
         // reader made of them, so the order they are listed in can't matter.
+        let contested = self.extra.len() > 1;
         let mut seconds = Vec::with_capacity(self.extra.len());
         for extra in &mut self.extra {
             let unsure: Vec<usize> = (0..regions.len())
@@ -149,6 +150,7 @@ impl Ocr {
             }
             seconds.push(Second {
                 script: extra.script,
+                sure: sure_for(extra.script, contested),
                 reads,
             });
         }
@@ -214,6 +216,8 @@ fn covered(rect: &Rect, known: &[Rect]) -> f32 {
 /// What one extra reader made of the lines it was asked about, by line.
 struct Second {
     script: Script,
+    /// How sure a read of its has to be to be taken, see `sure_for`.
+    sure: f32,
     reads: Vec<Option<rec::Read>>,
 }
 
@@ -263,7 +267,7 @@ fn settle(texts: &mut [rec::Read], seconds: &[Second]) {
 fn take<'a>(second: &'a Second, line: usize, old: &rec::Read) -> Option<&'a rec::Read> {
     second.reads[line]
         .as_ref()
-        .filter(|new| better(second.script, new, old))
+        .filter(|new| better(second.script, new, old, second.sure))
 }
 
 fn place(script: Script) -> usize {
@@ -322,21 +326,28 @@ fn second_read(script: Script, read: &rec::Read) -> bool {
 /// never changes how an English or Chinese line reads. Without this, a price
 /// "₹1,250.00" came back as "ऱ 1,250.00", and Chinese as stray letters.
 ///
-/// It also has to be sure in its own right. A recognizer shown a script it
-/// doesn't know still answers, in its own letters: the Devanagari one read a
-/// Bangla shopping list as "खाजक वाजांत्रत जालिका" at 0.79, which beat the
-/// default reader's "GAIGAAG3" at 0.59 and went into the index as Hindi.
-fn better(script: Script, new: &rec::Read, old: &rec::Read) -> bool {
-    new.score >= sure_for(script)
-        && new.score > old.score
-        && new.text.chars().any(|c| in_script(script, c))
+/// It may also have to be sure in its own right, at least `sure`. A
+/// recognizer shown a script it doesn't know still answers, in its own
+/// letters: the Devanagari one read a Bangla shopping list as
+/// "खाजक वाजांत्रत जालिका" at 0.79, which beat the default reader's "GAIGAAG3"
+/// at 0.59.
+fn better(script: Script, new: &rec::Read, old: &rec::Read, sure: f32) -> bool {
+    new.score >= sure && new.score > old.score && new.text.chars().any(|c| in_script(script, c))
 }
 
 /// How sure a script's recognizer has to be before its read is taken.
-fn sure_for(script: Script) -> f32 {
+/// `contested` is whether another extra reader is on as well.
+fn sure_for(script: Script, contested: bool) -> f32 {
     match script {
-        // Real Hindi and Marathi lines read at 0.91 to 0.99. Bangla it
-        // can't read came back at 0.58 to 0.89 over 40 lines.
+        // On its own it is believed whenever it beats the default reader,
+        // as it was before there was a second script. A bar can't be set
+        // for it: short rows of an app's Hindi read as low as 0.86
+        // ("संदेश भेजें" and "लॉग आउट" at 0.89), no higher than the Bangla it
+        // can't read, which came back at 0.58 to 0.89 over 40 lines.
+        Script::Devanagari if !contested => 0.0,
+        // Beside another reader it has to tell its script from theirs, and
+        // most real Hindi and Marathi lines read at 0.91 to 0.99. The short
+        // rows under that are the price.
         Script::Devanagari => 0.9,
         // Real Bangla lines read from 0.89 up, so there is less room. This
         // one is not told apart from Hindi by its score: it gave Hindi
@@ -431,6 +442,11 @@ mod tests {
     const HINDI: Script = Script::Devanagari;
     const BANGLA: Script = Script::Bengali;
 
+    /// The Devanagari reader's bar with no other script on.
+    fn alone() -> f32 {
+        sure_for(HINDI, false)
+    }
+
     // The readings below are what the two models gave on real test images.
     #[test]
     fn confident_whole_lines_are_left_alone() {
@@ -452,7 +468,8 @@ mod tests {
     fn hindi_replaces_what_the_default_reader_made_of_it() {
         let old = read("Order #4021 ", 0.945, 24);
         let new = read("Order #4021 का स्टेटस", 0.975, 2);
-        assert!(better(HINDI, &new, &old));
+        assert!(better(HINDI, &new, &old, alone()));
+        assert!(better(HINDI, &new, &old, sure_for(HINDI, true)));
     }
 
     #[test]
@@ -462,11 +479,12 @@ mod tests {
         assert!(!better(
             HINDI,
             &read("Gate 14 · Seat 22A · PNR K7Q2ZD", 0.983, 3),
-            &old
+            &old,
+            alone()
         ));
         // A stray Devanagari letter, but less sure: the rupee sign stays.
         let old = read("₹1,250.00", 0.943, 5);
-        assert!(!better(HINDI, &read("ऱ 1,250.00", 0.888, 5), &old));
+        assert!(!better(HINDI, &read("ऱ 1,250.00", 0.888, 5), &old, alone()));
     }
 
     fn rect(x: f32, y: f32, w: f32, h: f32) -> Rect {
@@ -502,27 +520,56 @@ mod tests {
         let old = read("GERNAGTGGARANA", 0.51, 0);
         assert!(second_read(BANGLA, &old));
         let new = read("অংশগ্রহণ করুন ও জিতে নিন আকর্ষণীয় পুরস্কার|", 0.98, 0);
-        assert!(better(BANGLA, &new, &old));
+        assert!(better(BANGLA, &new, &old, sure_for(BANGLA, false)));
         // Each script only answers for its own letters.
-        assert!(!better(HINDI, &new, &old));
+        assert!(!better(HINDI, &new, &old, alone()));
     }
 
     // What the Devanagari reader made of two screenshots with no Hindi in
-    // them, and of one with.
+    // them, and of one with. Beside the Bengali reader it has to be sure.
     #[test]
-    fn a_script_it_cannot_read_is_left_alone() {
+    fn beside_another_reader_a_script_it_cannot_read_is_left_alone() {
         let old = read("GAIGAAG3", 0.59, 0);
         assert!(second_read(HINDI, &old));
-        assert!(!better(HINDI, &read("खाजक वाजांत्रत जालिका", 0.79, 0), &old));
-        assert!(!better(HINDI, &read("रेलिर्य मार", 0.84, 0), &old));
-        assert!(better(HINDI, &read("कल सुबह 9 बजे बैठक", 0.99, 0), &old));
+        let sure = sure_for(HINDI, true);
+        assert!(!better(
+            HINDI,
+            &read("खाजक वाजांत्रत जालिका", 0.79, 0),
+            &old,
+            sure
+        ));
+        assert!(!better(HINDI, &read("रेलिर्य मार", 0.84, 0), &old, sure));
+        assert!(better(HINDI, &read("कल सुबह 9 बजे बैठक", 0.99, 0), &old, sure));
         // The Bengali reader still takes the same line.
-        assert!(better(BANGLA, &read("আজকের বাজারের তালিকা", 0.97, 0), &old));
+        let bangla = read("আজকের বাজারের তালিকা", 0.97, 0);
+        assert!(better(BANGLA, &bangla, &old, sure_for(BANGLA, true)));
+    }
+
+    // Two rows of a settings screen in Hindi, with the scores the
+    // Devanagari reader gave them. The default reader's own weren't noted;
+    // it made "313" of the second.
+    #[test]
+    fn on_its_own_devanagari_is_believed_as_it_always_was() {
+        let old = read("313", 0.62, 0);
+        for row in ["संदेश भेजें", "लॉग आउट"] {
+            assert!(better(HINDI, &read(row, 0.89, 0), &old, alone()));
+            // The price of telling two scripts apart.
+            assert!(!better(
+                HINDI,
+                &read(row, 0.89, 0),
+                &old,
+                sure_for(HINDI, true)
+            ));
+        }
+        // The Bengali reader's bar is its own, with or without company.
+        assert_eq!(sure_for(BANGLA, false), sure_for(BANGLA, true));
     }
 
     fn second(script: Script, reads: &[(&str, f32)]) -> Second {
         Second {
             script,
+            // Only ever two of them in these tests.
+            sure: sure_for(script, true),
             reads: reads.iter().map(|&(t, s)| Some(read(t, s, 0))).collect(),
         }
     }
