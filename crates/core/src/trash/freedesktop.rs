@@ -126,7 +126,7 @@ fn put(path: &Path, trash: &Path, top: Option<&Path>) -> Result<Trashed> {
         Some(top) => path.strip_prefix(top).unwrap_or(path),
         None => path,
     };
-    let now = jiff::Zoned::now().strftime("%Y-%m-%dT%H:%M:%S");
+    let now = jiff::ZonedDateTime::now().strftime("%Y-%m-%dT%H:%M:%S");
     let body = format!(
         "[Trash Info]\nPath={}\nDeletionDate={now}\n",
         escape(recorded.as_os_str().as_bytes())

@@ -24,7 +24,7 @@ gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "0fb9a9da
 env_logger = "0.11"
 futures = "0.3"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
-jiff = "0.2"
+jiff = "1.1"
 log = "0.4"
 smallvec = "1"
 unicode-segmentation = "1"
@@ -39,7 +39,7 @@ libc = "0.2"
 global-hotkey = "0.11"
 # The menu bar icon on macOS and the notification area icon on Windows, from
 # the same family as global-hotkey.
-tray-icon = { version = "0.26", default-features = false }
+tray-icon = { version = "0.28", default-features = false }
 windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dwm",

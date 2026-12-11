@@ -240,7 +240,7 @@ fn pixel_hash(pixels: &RgbaImage) -> u64 {
 /// Written next to where it belongs under a name nothing reads, then renamed,
 /// so the reader never sees half an image.
 fn save(folder: &Path, png: &[u8]) -> Result<PathBuf> {
-    let now = jiff::Zoned::now().datetime();
+    let now = jiff::ZonedDateTime::now().datetime();
     let name = gyotaku_core::clipboard::file_name(now, |n| folder.join(n).exists());
     let path = folder.join(&name);
     let part = folder.join(format!(".{name}.part"));
