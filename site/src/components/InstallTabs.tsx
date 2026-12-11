@@ -22,7 +22,7 @@ export const TABS: Tab[] = [
     label: "Linux",
     prompt: "$",
     command:
-      "curl -fsSL https://raw.githubusercontent.com/xevrion/gyotaku/main/install.sh | sh",
+      "curl -fsSL https://gyotaku.app/install.sh | sh",
     note: "x86_64 and arm64, on any distro with glibc 2.35 or newer.",
     update:
       "Run it again any time to update. The old window closes and the reader restarts on the new version.",
@@ -33,7 +33,7 @@ export const TABS: Tab[] = [
     label: "Windows",
     prompt: "PS>",
     command:
-      "irm https://raw.githubusercontent.com/xevrion/gyotaku/main/install.ps1 | iex",
+      "irm https://gyotaku.app/install.ps1 | iex",
     note: "In PowerShell, on Windows 10 and 11. No admin needed.",
     update:
       "Run it again any time to update. It closes the running copy and opens the new one.",
@@ -44,7 +44,7 @@ export const TABS: Tab[] = [
     label: "macOS",
     prompt: "$",
     command:
-      "curl -fsSL https://raw.githubusercontent.com/xevrion/gyotaku/main/install.sh | sh",
+      "curl -fsSL https://gyotaku.app/install.sh | sh",
     note: "In Terminal, on Apple Silicon Macs. No admin needed. Alt Shift S opens the search window.",
     update:
       "Run it again any time to update. The old window closes and the reader restarts on the new version.",

@@ -45,6 +45,11 @@ pub struct Config {
     /// The fixed-size palette remains the default.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub dynamic_window_size: bool,
+    /// Screenshots can also be found by what they show ("cat", "map"), not
+    /// only by their text. Needs a model download of its own and some more
+    /// reading per screenshot, so it's off unless asked for.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub pictures: bool,
     /// Reading waits until this is turned off again: the screenshots taken
     /// meanwhile queue up, and what's already read stays searchable.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -67,6 +72,7 @@ impl Default for Config {
             scripts: Vec::new(),
             group_similar: true,
             dynamic_window_size: false,
+            pictures: false,
             paused: false,
             keys: BTreeMap::new(),
         }
@@ -79,15 +85,19 @@ impl Default for Config {
 pub enum Script {
     /// Hindi, Marathi, Nepali, Sanskrit and the rest written in it.
     Devanagari,
+    /// Russian, Ukrainian, Belarusian, Serbian, Bulgarian, Kazakh and the
+    /// rest written in it.
+    Cyrillic,
 }
 
 impl Script {
-    pub const ALL: [Script; 1] = [Script::Devanagari];
+    pub const ALL: [Script; 2] = [Script::Devanagari, Script::Cyrillic];
 
     /// The name used in the config.
     pub fn name(self) -> &'static str {
         match self {
             Script::Devanagari => "devanagari",
+            Script::Cyrillic => "cyrillic",
         }
     }
 
@@ -251,6 +261,7 @@ mod tests {
             scripts: vec!["devanagari".into()],
             group_similar: false,
             dynamic_window_size: true,
+            pictures: true,
             paused: true,
             keys: BTreeMap::from([("trash".into(), "ctrl-backspace".into())]),
         };
@@ -346,11 +357,16 @@ mod tests {
     fn unknown_scripts_are_skipped_but_kept() {
         let path = scratch("scripts");
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, "scripts = [\"Devanagari\", \"klingon\"]\n").unwrap();
+        std::fs::write(
+            &path,
+            "scripts = [\"Devanagari\", \"klingon\", \"cyrillic\"]\n",
+        )
+        .unwrap();
         let mut config = Config::load_from(&path).unwrap().unwrap();
-        assert_eq!(config.scripts(), vec![Script::Devanagari]);
+        assert_eq!(config.scripts(), vec![Script::Devanagari, Script::Cyrillic]);
 
         config.set_script(Script::Devanagari, false);
+        config.set_script(Script::Cyrillic, false);
         assert!(config.scripts().is_empty());
         assert_eq!(
             config.scripts,
@@ -361,6 +377,8 @@ mod tests {
         config.set_script(Script::Devanagari, true);
         config.set_script(Script::Devanagari, true);
         assert_eq!(config.scripts(), vec![Script::Devanagari], "never twice");
+        config.set_script(Script::Cyrillic, true);
+        assert_eq!(config.scripts(), vec![Script::Devanagari, Script::Cyrillic]);
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 

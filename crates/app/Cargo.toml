@@ -13,6 +13,7 @@ path = "src/main.rs"
 
 [dependencies]
 gyotaku-core.workspace = true
+gyotaku-ocr.workspace = true
 anyhow.workspace = true
 directories.workspace = true
 # Pinned to zed main rather than the 0.2.2 release on crates.io. The release
@@ -35,11 +36,11 @@ embed-resource = "3.0"
 libc = "0.2"
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
-global-hotkey = "0.8"
+global-hotkey = "0.11"
 # The menu bar icon on macOS and the notification area icon on Windows, from
 # the same family as global-hotkey.
 tray-icon = { version = "0.26", default-features = false }
-windows-sys = { version = "0.61", features = [
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
     # MonitorFrom*, to open the window on the monitor being worked on.

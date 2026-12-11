@@ -1,9 +1,9 @@
 // What the /mac, /windows and /linux pages say. Every fact here comes from the
 // README, install.sh, install.ps1 or docs/, so keep it in step with those.
 
-const INSTALL_SH = "curl -fsSL https://raw.githubusercontent.com/xevrion/gyotaku/main/install.sh | sh";
-const INSTALL_PS = "irm https://raw.githubusercontent.com/xevrion/gyotaku/main/install.ps1 | iex";
-const DOWNLOAD = "https://github.com/xevrion/gyotaku/releases/latest/download";
+const INSTALL_SH = "curl -fsSL https://gyotaku.app/install.sh | sh";
+const INSTALL_PS = "irm https://gyotaku.app/install.ps1 | iex";
+const DOWNLOAD = "https://gyotaku.app/download";
 
 export type Slug = "mac" | "windows" | "linux";
 

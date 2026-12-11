@@ -50,7 +50,7 @@ It also runs without a GPU, using software rendering. All figures were measured 
 ### Linux
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/xevrion/gyotaku/main/install.sh | sh
+curl -fsSL https://gyotaku.app/install.sh | sh
 ```
 
 The script downloads the latest release for your machine, verifies its SHA-256 checksum and installs `gyotaku` and `gyotaku-app` to `~/.local/bin`, with an entry in your app launcher. It needs no root access and changes nothing outside your home directory. On a first install it opens gyotaku so you can choose your screenshot folders, then shows how to add a keyboard shortcut for your desktop.
@@ -59,11 +59,11 @@ Each release also has a `.deb` for Debian and Ubuntu and an `.rpm` for Fedora an
 
 ```sh
 # Debian, Ubuntu (replace x86_64 with aarch64 on ARM)
-curl -fsSLO https://github.com/xevrion/gyotaku/releases/latest/download/gyotaku-x86_64-linux.deb
+curl -fsSLO https://gyotaku.app/download/gyotaku-x86_64-linux.deb
 sudo apt install ./gyotaku-x86_64-linux.deb
 
 # Fedora
-sudo dnf install https://github.com/xevrion/gyotaku/releases/latest/download/gyotaku-x86_64-linux.rpm
+sudo dnf install https://gyotaku.app/download/gyotaku-x86_64-linux.rpm
 ```
 
 These don't update on their own yet; install the newer one the same way. More packages are on the way, see [packaging](packaging).
@@ -75,19 +75,19 @@ Release builds run on x86_64 and ARM64 with glibc 2.35 or newer: Ubuntu 22.04, D
 Windows support is a preview. In PowerShell:
 
 ```powershell
-irm https://raw.githubusercontent.com/xevrion/gyotaku/main/install.ps1 | iex
+irm https://gyotaku.app/install.ps1 | iex
 ```
 
 This installs to `%LOCALAPPDATA%\Programs\gyotaku`, adds gyotaku to the Start menu and opens it. Press **Alt+Shift+S** anywhere to open or close the search window. No administrator rights are needed. Windows 10 and 11 on x64 are supported; ARM64 runs the x64 build through emulation. While it waits, gyotaku sits in the notification area: click its icon to open the window, right-click it for settings, to pause reading or to quit. Quitting stops the reader as well, until gyotaku is opened again. The window never takes a taskbar button, and Alt+F4 just puts it away.
 
-If you prefer a regular installer, download [`gyotaku-setup-x86_64.exe`](https://github.com/xevrion/gyotaku/releases/latest/download/gyotaku-setup-x86_64.exe) from the latest release and run it. It installs the same files to the same folder, also without administrator rights, and lists gyotaku in Settings > Apps so it can be uninstalled from there. The setup is not code-signed yet, so SmartScreen may warn about an unknown publisher; choose **More info** and then **Run anyway**. The setup and the PowerShell command update each other's installs.
+If you prefer a regular installer, download [`gyotaku-setup-x86_64.exe`](https://gyotaku.app/download/gyotaku-setup-x86_64.exe) from the latest release and run it. It installs the same files to the same folder, also without administrator rights, and lists gyotaku in Settings > Apps so it can be uninstalled from there. The setup is not code-signed yet, so SmartScreen may warn about an unknown publisher; choose **More info** and then **Run anyway**. The setup and the PowerShell command update each other's installs.
 
 ### macOS
 
 In a terminal:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/xevrion/gyotaku/main/install.sh | sh
+curl -fsSL https://gyotaku.app/install.sh | sh
 ```
 
 The same installer as on Linux: it downloads the release for Apple Silicon Macs, verifies its SHA-256 checksum and installs `gyotaku` and `gyotaku-app` to `~/.local/bin`, with ONNX Runtime beside them. Apple Silicon (arm64) is supported. Microsoft publishes no ONNX Runtime build for Intel macs, so those need a [build from source](#build-from-source) with `ORT_DYLIB_PATH` pointing at an `onnxruntime` library.
@@ -133,13 +133,13 @@ Run the install command again, or on Windows the newest setup. It replaces the p
 Linux:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/xevrion/gyotaku/main/install.sh | sh -s -- --uninstall
+curl -fsSL https://gyotaku.app/install.sh | sh -s -- --uninstall
 ```
 
 Windows, in PowerShell:
 
 ```powershell
-$env:GYOTAKU_UNINSTALL = 1; irm https://raw.githubusercontent.com/xevrion/gyotaku/main/install.ps1 | iex
+$env:GYOTAKU_UNINSTALL = 1; irm https://gyotaku.app/install.ps1 | iex
 ```
 
 Installed with the setup on Windows, gyotaku can also be uninstalled from Settings > Apps, which asks whether to delete the index and settings too.
@@ -147,7 +147,7 @@ Installed with the setup on Windows, gyotaku can also be uninstalled from Settin
 macOS:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/xevrion/gyotaku/main/install.sh | sh -s -- --uninstall
+curl -fsSL https://gyotaku.app/install.sh | sh -s -- --uninstall
 ```
 
 These commands stop the background indexer and remove the programs, and print how to also remove the index and settings. On Linux, remove the keyboard shortcut yourself. gyotaku never modifies or deletes your screenshots unless you move them to the trash yourself.
@@ -229,12 +229,14 @@ If anything does not work as described, see [Troubleshooting](docs/troubleshooti
 | Ctrl+Shift+C | Copy the image |
 | Ctrl+, | Open settings |
 | Ctrl+E | Show the similar screenshots folded behind the selected one |
+| Ctrl+L | Find screenshots that look like the selected one (with picture search on) |
+| Ctrl+Shift+L | Open the link in the selected screenshot |
 | Ctrl+Shift+A, Ctrl+Delete | Mark every result, then move them to the trash. Ctrl+Z puts them back. |
 | Escape | Clear the search, then close |
 
 On macOS each Ctrl shortcut above is Cmd instead.
 
-Every word in a query must appear somewhere in the screenshot, not necessarily on the same line. Filters narrow it down by folder and date: `otp in:discord date:week`. On an open screenshot, drag a box to copy only the lines inside it.
+Every word in a query must appear somewhere in the screenshot, not necessarily on the same line. Filters narrow it down by folder, date and shape: `otp in:discord date:week`, `is:phone`. On an open screenshot, drag a box to copy only the lines inside it.
 
 A command-line interface is also available:
 
@@ -246,7 +248,7 @@ See the [usage guide](docs/usage.md) for all keys, settings and commands.
 
 ## Privacy
 
-gyotaku runs entirely on your machine. It has no telemetry, accounts or update checks. Its only network access is the one-time download of the OCR models (from this repository's releases, with ModelScope as a fallback) and ONNX Runtime (Microsoft's official build, from GitHub), each verified against a pinned SHA-256 checksum before use.
+gyotaku runs entirely on your machine. It has no telemetry, accounts or update checks. Its only network access is the one-time download of the OCR models (from this repository's releases, with ModelScope as a fallback), ONNX Runtime (Microsoft's official build, from this repository's releases, with Microsoft's NuGet package as a fallback) and, if picture search is turned on, the CLIP model (from this repository's releases, with Hugging Face as a fallback), each verified against a pinned SHA-256 checksum before use.
 
 ## Roadmap
 
@@ -264,15 +266,18 @@ gyotaku runs entirely on your machine. It has no telemetry, accounts or update c
 - [ ] Optional classification of screenshots (one-time codes, receipts, chats) with Jev, to find and clear out the throwaway ones. Opt-in and off by default; only the recognized text is sent, never the image
 - [x] Typo-tolerant search for OCR misreads: look-alike characters (`0` and `O`, `rn` and `m`, `l` and `1`). Exact matches always rank first, and near matches are labelled as such, with the text exactly as it was read, so an error code is never silently "corrected"
 - [ ] Words the OCR split apart (`ord er` for `order`), without matching words that really are apart: joining them naively found "HOURS IN VOICE" for `invoice`
-- [ ] Search by what a screenshot shows, not only the text in it ("the one with a cat"), using a small local image embedding model such as CLIP. Optional, offline, and fast enough without a GPU. The most requested feature so far
+- [x] Search by what a screenshot shows, not only the text in it ("the one with a cat"), with OpenAI's CLIP on the CPU. Opt-in in settings, offline after a one-time download, and picture matches always come after text matches. Ctrl+L finds the screenshots that look like the selected one
 - [x] A keyboard shortcuts page in settings that lists every shortcut and lets each one be rebound by pressing the new keys
-- [ ] Screenshots that only ever go to the clipboard: an opt-in setting that saves images copied to the clipboard into a folder of their own, so they become searchable like any other screenshot. Works on Linux (Wayland and X11); the Windows side is written but not yet tried on a real machine; macOS needs a pasteboard watcher (saved screenshots already work there)
+- [x] Screenshots that only ever go to the clipboard: an opt-in setting that saves images copied to the clipboard into a folder of their own, so they become searchable like any other screenshot. Works on Linux (Wayland and X11), macOS and Windows; the last two are checked in CI against the real clipboard
 - [x] Group bursts of near-identical screenshots into one tile, with the rest a key away
-- [x] Search filters for the folder (`in:discord`) and the date (`date:yesterday`, `before:aug`, `after:2026-08-01`)
+- [x] Search filters for the folder (`in:discord`) and the date (`date:yesterday`, `before:aug`, `after:2026-08-01`), and for the kind of screenshot (`is:phone`, `is:wide`, `is:textless`) and what its text holds (`has:link`, `has:email`)
+- [x] Find the screenshots holding card numbers, API keys, one-time codes and written-out passwords (`has:secret`), to look over and move to the trash. Worked out on your machine from the text already read, with nothing sent anywhere
 - [ ] An `app:` filter, which first needs a way to know which app a screenshot was taken in: the file itself doesn't say
 - [ ] A short title for every screenshot, generated from what it shows and says ("Order confirmation from Fern & Co"), shown on the tile and searchable, and optional auto-organizing into groups by those titles. Offline, like everything else
 - [x] Devanagari (Hindi, Marathi, Nepali), opt-in in settings, and vertical text
-- [ ] More scripts: Cyrillic, Hangul, Arabic, Thai and the rest
+- [x] Cyrillic (Russian, Ukrainian, Serbian, Kazakh and the rest), opt-in in settings
+- [ ] More scripts: Hangul, Arabic, Thai and the rest
+- [x] QR codes: what a code in a screenshot says is read and searched like its text
 - [ ] Handwriting: measure how well neat and messy handwritten notes read, and add an optional handwriting pass if it's worth it
 
 Suggestions are welcome as [feature requests](https://github.com/xevrion/gyotaku/issues/new?template=feature_request.yml).

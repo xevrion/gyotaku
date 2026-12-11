@@ -10,7 +10,7 @@ repository.workspace = true
 anyhow.workspace = true
 directories.workspace = true
 jiff = "0.2"
-rusqlite = { version = "0.40", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.11"
 toml = "1"
@@ -22,4 +22,4 @@ libc = "0.2"
 trash = "5"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
+windows-sys = { version = "0.101", features = ["Win32_Storage_FileSystem"] }

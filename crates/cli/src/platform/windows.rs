@@ -16,7 +16,8 @@ use windows_sys::Win32::System::Threading::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, HWND_MESSAGE,
-    MSG, PostThreadMessageW, RegisterClassW, WM_CLIPBOARDUPDATE, WM_QUIT, WNDCLASSW,
+    KillTimer, MSG, PostThreadMessageW, RegisterClassW, SetTimer, WM_CLIPBOARDUPDATE, WM_QUIT,
+    WM_TIMER, WNDCLASSW,
 };
 
 /// Idle priority: the reader only gets cpu nobody else wants. Not
@@ -135,8 +136,9 @@ unsafe fn listen(found: mpsc::Sender<Vec<u8>>) -> Result<(), &'static str> {
         }
         // The reader runs at idle priority. This thread only copies bytes
         // out when the clipboard changes, so it can afford to be the
-        // quickest in the process, before the app that copied replaces or
-        // drops what it put there. Saving happens on the idle thread.
+        // quickest in the process once it does look (see LET_THE_COPY_FINISH
+        // for why it doesn't look at once). Saving happens on the idle
+        // thread.
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
         let mut msg: MSG = std::mem::zeroed();
         while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
@@ -155,6 +157,13 @@ unsafe extern "system" fn on_message(
     lparam: LPARAM,
 ) -> LRESULT {
     if message == WM_CLIPBOARDUPDATE {
+        // Setting it again while it's pending starts the wait over, so a
+        // burst of changes is read once, at the end.
+        unsafe { SetTimer(window, COPY_TIMER, LET_THE_COPY_FINISH, None) };
+        return 0;
+    }
+    if message == WM_TIMER && wparam == COPY_TIMER {
+        unsafe { KillTimer(window, COPY_TIMER) };
         if let Some(bytes) = unsafe { clipboard_image() } {
             FOUND.with(|f| {
                 if let Some(found) = &*f.borrow() {
@@ -166,6 +175,18 @@ unsafe extern "system" fn on_message(
     }
     unsafe { DefWindowProcW(window, message, wparam, lparam) }
 }
+
+const COPY_TIMER: usize = 1;
+
+// How long after the clipboard changes before it's opened, in milliseconds.
+// An app that copies often puts its data there and then opens the clipboard
+// again to hand it over for good (OLE's flush, which is what .NET's
+// Clipboard.SetImage does). Reading in between asks that app for the data
+// while it waits for the clipboard this thread is holding, and its copy
+// fails: on a real machine PowerShell's SetImage threw "Requested Clipboard
+// operation did not succeed" every time. A quarter of a second later the
+// copy is long done.
+const LET_THE_COPY_FINISH: u32 = 250;
 
 const CF_DIB: u32 = 8;
 const CF_HDROP: u32 = 15;

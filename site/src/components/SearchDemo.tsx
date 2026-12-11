@@ -5,17 +5,26 @@ import { useInView } from "motion/react";
 import { useLenis } from "lenis/react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { DEMO_SHOTS } from "@/assets/demo";
+import { type DemoShot, LOOKS_LIKE, PICTURE_SHOTS } from "@/assets/demo/pictures";
 import { useReducedMotion } from "@/lib/use-reduced-motion";
 
-// A small gyotaku window over eight real screenshots, read by gyotaku itself.
-// The pictures and the text and boxes it found in them come from
+// A small gyotaku window over twelve screenshots, read by gyotaku itself.
+// Eight are made-up screens whose text and boxes come from
 // scripts/demo-shots.ts (run `bun scripts/demo-shots.ts` to make them again),
 // so the search below runs on exactly what the app would read, misreads and
-// all, and lights the lines where gyotaku found them.
+// all, and lights the lines where gyotaku found them. Four are mostly a
+// picture, for the other way in: what gyotaku 0.2 found by what each
+// screenshot shows, word by word, is in assets/demo/pictures.ts.
 
-// The last one is a misread on purpose, to show a near match.
-const CHIPS = ["otp", "gate 14", "cannot find", "password", "2,340", "inv0ice"];
-const LOOP = ["invoi", "otp", "gate 14", "cannot find", "password"];
+// Pictures among the text ones, the way a real folder mixes them.
+const ORDER = ["invoice", "cat", "otp", "terminal", "pizza", "boarding", "wifi", "chat", "sheet", "notes", "dog", "map"];
+const ALL: DemoShot[] = [...DEMO_SHOTS, ...PICTURE_SHOTS];
+const SHOTS: DemoShot[] = ORDER.flatMap((id) => ALL.filter((s) => s.id === id));
+
+// Three that only the picture can answer, then text, and last a misread on
+// purpose, to show a near match.
+const CHIPS = ["cat", "pizza", "receipt", "otp", "gate 14", "cannot find", "inv0ice"];
+const LOOP = ["cat", "otp", "pizza", "gate 14", "receipt", "cannot find"];
 const TYPE_MS = 90;
 const ERASE_MS = 35;
 const HOLD_MS = 1800;
@@ -54,7 +63,13 @@ function hitOf(text: string, q: string): Hit {
   return null;
 }
 
-type Shot = (typeof DEMO_SHOTS)[number];
+type Shot = DemoShot;
+
+// The screenshots gyotaku found for these exact words by what they show.
+// Only whole words it was really asked: a half-typed one finds no pictures.
+function looksLike(q: string): string[] {
+  return LOOKS_LIKE[q] ?? [];
+}
 
 // Whether the page is dark, following both the system and the theme toggle
 // (which sets <html data-theme>).
@@ -85,18 +100,20 @@ function useDark() {
 // recedes: faded and drained of color, so the eye lands on the one that's lit.
 // On a dark window a pale screenshot at the light theme's fade still reads as
 // a grey slab, so it goes further back there.
-function Tile({ shot, q, eager }: { shot: Shot; q: string; eager: boolean }) {
+function Tile({ shot, q, eager, looks }: { shot: Shot; q: string; eager: boolean; looks: boolean }) {
   const dark = useDark();
   const hits = shot.lines.map((l) => (q ? hitOf(l.text, q) : null));
   const exact = hits.some((h) => h === "exact");
   // Near lines only count where the screenshot has no exact hit, as in the app.
   const lit = hits.map((h) => (h === "near" && exact ? null : h));
   const hit = lit.some((h) => h !== null);
-  const recede = q !== "" && !hit;
+  // Found by what it shows, which only counts where no text did, as in the app.
+  const byLook = looks && !hit;
+  const recede = q !== "" && !hit && !byLook;
   return (
     <div
       role="img"
-      aria-label={`Screenshot of ${shot.name}${hit ? ", matches" : ""}`}
+      aria-label={`Screenshot of ${shot.name}${hit ? ", matches" : byLook ? ", looks like it" : ""}`}
       className="relative aspect-[4/3] overflow-hidden rounded-[6px] bg-sunk outline outline-1 -outline-offset-1 outline-[var(--outline)] motion-reduce:transition-none"
       style={{
         ...fade("opacity, filter, scale, box-shadow"),
@@ -143,6 +160,15 @@ function Tile({ shot, q, eager }: { shot: Shot; q: string; eager: boolean }) {
           }}
         />
       ))}
+      {/* The app's own label for a picture match, in the same corner. No shu:
+          that color means the words were found, and here none were. */}
+      <span
+        aria-hidden
+        className="absolute bottom-1 left-1 rounded-[4px] bg-panel px-1.5 text-[10px] leading-[1.6] whitespace-nowrap text-dim shadow-[0_0_0_1px_var(--line)] motion-reduce:transition-none sm:bottom-1.5 sm:left-1.5 sm:text-[11px]"
+        style={{ ...fade("opacity, translate"), opacity: byLook ? 1 : 0, translate: byLook ? "0 0" : "0 3px" }}
+      >
+        looks like it
+      </span>
     </div>
   );
 }
@@ -179,17 +205,22 @@ export default function SearchDemo({ onWallpaper = false }: { onWallpaper?: bool
   const at = useRef({ word: 0, chars: 0, erasing: false });
 
   const q = query.trim().toLowerCase();
-  const total = DEMO_SHOTS.length;
+  const total = SHOTS.length;
   const exact = q
-    ? DEMO_SHOTS.filter((s) => s.lines.some((l) => matches(l.text, q))).length
+    ? SHOTS.filter((s) => s.lines.some((l) => matches(l.text, q))).length
     : total;
   const near = q
-    ? DEMO_SHOTS.filter(
+    ? SHOTS.filter(
         (s) =>
           !s.lines.some((l) => matches(l.text, q)) &&
           s.lines.some((l) => hitOf(l.text, q) === "near"),
       ).length
     : 0;
+  // Pictures only add the screenshots no text found.
+  const looks = looksLike(q);
+  const byLook = SHOTS.filter(
+    (s) => looks.includes(s.id) && !s.lines.some((l) => hitOf(l.text, q) !== null),
+  ).length;
 
   // Types a few searches over and over while the window is on screen, like
   // someone showing it off. The visitor touching anything ends it for good.
@@ -301,7 +332,7 @@ export default function SearchDemo({ onWallpaper = false }: { onWallpaper?: bool
               near ? (
                 `${exact ? `${exact} of ${total}, ` : ""}${near} near`
               ) : (
-                `${exact} of ${total}`
+                `${exact + byLook} of ${total}`
               )
             ) : (
               <span className="hidden sm:inline">{total} screenshots</span>
@@ -315,9 +346,10 @@ export default function SearchDemo({ onWallpaper = false }: { onWallpaper?: bool
           </kbd>
         </label>
 
-        <div className="grid grid-cols-2 gap-2 p-2.5 sm:grid-cols-4">
-          {DEMO_SHOTS.map((shot, i) => (
-            <Tile key={shot.id} shot={shot} q={q} eager={i < 4} />
+        {/* Three across on a phone, so twelve stay four rows and not six. */}
+        <div className="grid grid-cols-3 gap-1.5 p-2 sm:grid-cols-4 sm:gap-2 sm:p-2.5">
+          {SHOTS.map((shot, i) => (
+            <Tile key={shot.id} shot={shot} q={q} eager={i < 4} looks={looks.includes(shot.id)} />
           ))}
         </div>
       </div>
