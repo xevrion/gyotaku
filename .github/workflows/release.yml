@@ -220,7 +220,7 @@ jobs:
       - name: onnx runtime
         run: |
           curl -sSfLo ort.zip "https://github.com/xevrion/gyotaku/releases/download/models-v1/onnxruntime-$ORT_VERSION-win-x64.zip"
-          unzip -q -j ort.zip runtimes/win-x64/native/onnxruntime.dll -d target/release
+          7z e -y -bso0 -bsp0 ort.zip runtimes/win-x64/native/onnxruntime.dll -otarget/release
           echo "$ORT_WIN_SHA256  target/release/onnxruntime.dll" | sha256sum -c -
       # onnxruntime.dll needs the Visual C++ runtime, which a fresh Windows
       # doesn't have. Microsoft allows shipping these beside the program.
