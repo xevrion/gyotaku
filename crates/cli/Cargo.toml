@@ -15,7 +15,7 @@ directories.workspace = true
 clap = { version = "4.6", features = ["derive"] }
 fast_image_resize = { version = "6", features = ["image"] }
 image = { version = "0.25", default-features = false, features = ["bmp", "jpeg", "png"] }
-jiff = "0.2"
+jiff = "1.1"
 notify = "8"
 
 [build-dependencies]

@@ -3,6 +3,8 @@
 //! visible sign that it's running, a way back to the window without the
 //! shortcut, and the only place to quit it for good.
 
+use std::sync::Arc;
+
 use futures::channel::mpsc::UnboundedSender;
 use gpui::{App, Global};
 use tray_icon::menu::accelerator::Accelerator;
@@ -70,7 +72,7 @@ pub fn show(
     };
 
     let menu_commands = commands.clone();
-    MenuEvent::set_event_handler(Some(move |e: MenuEvent| {
+    MenuEvent::set_event_handler(Some(Arc::new(move |e: MenuEvent| {
         let command = match e.id.as_ref() {
             "open" => TrayCommand::Open,
             "settings" => TrayCommand::Settings,
@@ -79,7 +81,7 @@ pub fn show(
             _ => return,
         };
         let _ = menu_commands.unbounded_send(command);
-    }));
+    })));
     if look.click_opens {
         TrayIconEvent::set_event_handler(Some(move |e: TrayIconEvent| {
             if let TrayIconEvent::Click {
