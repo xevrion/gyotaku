@@ -225,7 +225,7 @@ To check a single image: `gyotaku ocr --script cyrillic path/to/screenshot.png`.
 
 The Bengali reader is much slower than the other two: a screenshot full of Bangla took 3.1 to 3.3 s to read instead of 0.75 s, and one with no Bangla in it 0.9 s instead of 0.6 s. A large library of Bangla screenshots takes a while to read the first time: a dense page can take tens of seconds on a laptop. Search works on what has been read so far while the rest is read in the background.
 
-Devanagari and Bengali can be on together. Each reader takes the other's script for its own, so each screenshot is then read as whichever of the two most of its lines turn out to be in, and the order of the names in `scripts` does not matter. See [Performance](performance.md#other-scripts).
+Devanagari and Bengali can be on together. Each reader takes the other's script for its own, so each screenshot is then read as whichever of the two most of its lines turn out to be in, and the order of the names in `scripts` does not matter. Cyrillic and Bengali can be on together as well: a screenshot of Russian reads the same as with Cyrillic alone, and one of Bangla the same as with Bengali alone. See [Performance](performance.md#other-scripts).
 
 ## Pictures
 

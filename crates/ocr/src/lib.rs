@@ -364,7 +364,25 @@ fn second_read(script: Script, read: &rec::Read) -> bool {
 /// never changes how an English or Chinese line reads. Without this, a price
 /// "₹1,250.00" came back as "ऱ 1,250.00", and Chinese as stray letters.
 fn better(script: Script, new: &rec::Read, old: &rec::Read) -> bool {
-    new.score > old.score && new.text.chars().any(|c| in_script(script, c))
+    new.score > old.score && found(script, &new.text)
+}
+
+/// Whether a reader found the script it's for in what it read.
+fn found(script: Script, text: &str) -> bool {
+    match script {
+        // One letter of it is enough.
+        Script::Devanagari | Script::Cyrillic => text.chars().any(|c| in_script(script, c)),
+        // Not for this reader, which puts a letter or two of its own into
+        // text it can't read: Russian came back as Latin letters that look
+        // like it with one of them in, "Язык" as "স3bIK" at 0.96, surer than
+        // the Cyrillic reader was of the word. So it takes a word written
+        // in it: two of its characters or more, and more of them than Latin
+        // letters, which a danda read as a capital I still passes.
+        Script::Bengali => text.split_whitespace().any(|word| {
+            let own = word.chars().filter(|&c| in_script(script, c)).count();
+            own >= 2 && own > word.chars().filter(char::is_ascii_alphabetic).count()
+        }),
+    }
 }
 
 /// How sure a script's reader has to be before its read is taken, beyond
@@ -604,6 +622,30 @@ mod tests {
         assert!(taken(BANGLA, &[BANGLA], &new, &old));
         // Each script only answers for its own letters.
         assert!(!better(HINDI, &new, &old));
+    }
+
+    // What the Bengali reader made of three lines of Russian, and how sure
+    // it was. The Cyrillic reader gave the first 0.86.
+    #[test]
+    fn a_stray_bengali_letter_is_not_bangla() {
+        let old = read("R3bIK", 0.55, 0);
+        for (junk, score) in [
+            ("স3bIK", 0.96),
+            ("yBenoMযeHMস", 0.94),
+            ("npoCসT ObITb OCTOpOXHbIMM. Lllkonbl M", 0.96),
+        ] {
+            assert!(!taken(BANGLA, &[BANGLA], &read(junk, score, 0), &old));
+        }
+        // Bangla beside English, or in its own digits, is still Bangla, and
+        // so is a word whose danda was read as a capital I.
+        for line in [
+            "Wi-Fi নেটওয়ার্কে যুক্ত হোন",
+            "১০:২০ pm ১১/১০/২৬",
+            "৫ কেজি",
+            "যাবেI",
+        ] {
+            assert!(taken(BANGLA, &[BANGLA], &read(line, 0.96, 0), &old));
+        }
     }
 
     // What the Devanagari reader made of two screenshots with no Hindi in
