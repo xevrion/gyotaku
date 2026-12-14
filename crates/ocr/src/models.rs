@@ -92,6 +92,18 @@ pub const DEVANAGARI: Model = Model {
     sha256: "d6f0a906580e3fa6b324a318718f1f31f268b6ea8ef985f91c2012a37f52c91e",
 };
 
+// PP-OCRv5's again, for the same reason. Of its two Cyrillic recognizers this
+// is the broad one: 242 Cyrillic letters, enough for Serbian, Kazakh and the
+// rest, where the East Slavic one stops at Russian, Ukrainian and Belarusian.
+// Latin letters, digits and punctuation are in it too.
+pub const CYRILLIC: Model = Model {
+    file: "cyrillic_PP-OCRv5_rec_mobile.onnx",
+    urls: &[
+        "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.9.2/onnx/PP-OCRv5/rec/cyrillic_PP-OCRv5_rec_mobile.onnx",
+    ],
+    sha256: "90f761b4bfcce0c8c561c0cb5c887b0971d3ec01c32164bdf7374a35b0982711",
+};
+
 // Paddle has no Bengali recognizer in any version, so this is EasyOCR's
 // (JaidedAI, Apache-2.0): a ResNet and two LSTMs rather than paddle's SVTR,
 // which is why it is 54 MB even with its weights quantized to 8 bits (215 MB
