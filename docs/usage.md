@@ -137,6 +137,7 @@ Open settings with Ctrl+,.
 | Save copied images | Off by default. Saves every image copied to the clipboard into its own folder, so images that were never saved anywhere become searchable. See [Copied images](#copied-images). |
 | Read Devanagari | Off by default. Also reads Hindi, Marathi, Nepali and other text in Devanagari. See [Other scripts](#other-scripts). |
 | Read Cyrillic | Off by default. Also reads Russian, Ukrainian, Serbian and other text in Cyrillic. See [Other scripts](#other-scripts). |
+| Read Bengali | Off by default. Also reads Bangla, Assamese and other text in the Bengali script. See [Other scripts](#other-scripts). |
 | Search pictures too | Off by default. Also finds screenshots by what they show ("cat", "map", "receipt"), not only by their text. See [Pictures](#pictures). Stored as `pictures` in the config. |
 | Cores per screenshot | Number of CPU cores used to read a single screenshot. Higher values are faster; lower values leave more capacity for other work. Indexing always runs at idle priority. |
 | Thumbnail cache | Clears cached thumbnails. They are regenerated on demand. |
@@ -200,14 +201,15 @@ Because only the background indexer watches the clipboard, copied images are sav
 
 ## Other scripts
 
-The default text reader covers Latin, Chinese, Japanese and Greek. Two more scripts can be turned on in settings. Each also reads lines that mix it with English:
+The default text reader covers Latin, Chinese, Japanese and Greek. Three more scripts can be turned on in settings. Each also reads lines that mix it with English:
 
 | Setting | Reads | Model | In `config.toml` |
 |---|---|---|---|
 | Read Devanagari | Hindi, Marathi, Nepali and others | 7.9 MB | `scripts = ["devanagari"]` |
 | Read Cyrillic | Russian, Ukrainian, Belarusian, Serbian, Bulgarian, Kazakh and others | 8.1 MB | `scripts = ["cyrillic"]` |
+| Read Bengali | Bangla, Assamese and others | 54 MB | `scripts = ["bengali"]` |
 
-Both together are `scripts = ["devanagari", "cyrillic"]`.
+More than one can be on, for example `scripts = ["devanagari", "cyrillic"]`.
 
 Enabling one downloads its model the first time. If the download fails, for example offline, reading continues without it and the status line says so; the next change to the settings tries again.
 
@@ -220,6 +222,10 @@ Cyrillic and Latin share letters that look identical (А and A, Р and P), so in
 A word made entirely of lookalikes, such as Cyrillic "сор" or Latin "cop", has no letter to distinguish its script and stays as the reader returned it.
 
 To check a single image: `gyotaku ocr --script cyrillic path/to/screenshot.png`.
+
+The Bengali reader is much slower than the other two: a screenshot full of Bangla took 3.1 to 3.3 s to read instead of 0.75 s, and one with no Bangla in it 0.9 s instead of 0.6 s. A large library of Bangla screenshots takes a while to read the first time: a dense page can take tens of seconds on a laptop. Search works on what has been read so far while the rest is read in the background.
+
+Devanagari and Bengali can be on together. Each reader takes the other's script for its own, so each screenshot is then read as whichever of the two most of its lines turn out to be in, and the order of the names in `scripts` does not matter. Cyrillic and Bengali can be on together as well: a screenshot of Russian reads the same as with Cyrillic alone, and one of Bangla the same as with Bengali alone. See [Performance](performance.md#other-scripts).
 
 ## Pictures
 

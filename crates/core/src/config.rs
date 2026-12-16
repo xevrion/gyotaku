@@ -88,16 +88,19 @@ pub enum Script {
     /// Russian, Ukrainian, Belarusian, Serbian, Bulgarian, Kazakh and the
     /// rest written in it.
     Cyrillic,
+    /// Bangla, Assamese and the rest written in it.
+    Bengali,
 }
 
 impl Script {
-    pub const ALL: [Script; 2] = [Script::Devanagari, Script::Cyrillic];
+    pub const ALL: [Script; 3] = [Script::Devanagari, Script::Cyrillic, Script::Bengali];
 
     /// The name used in the config.
     pub fn name(self) -> &'static str {
         match self {
             Script::Devanagari => "devanagari",
             Script::Cyrillic => "cyrillic",
+            Script::Bengali => "bengali",
         }
     }
 

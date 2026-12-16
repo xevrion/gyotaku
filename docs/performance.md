@@ -91,6 +91,46 @@ Every line that changed has Cyrillic in it. On rendered English, Greek, Chinese,
 
 Accuracy on rendered screenshots (chat, order page, settings page, a how-to mixing Russian with English commands, a page of Ukrainian, Belarusian, Serbian, Bulgarian, Kazakh and Russian), Noto Sans, Noto Serif and Open Sans at 14 to 17 pt: all but one of 57 lines with Cyrillic in them were read, at scores of 0.94 to 1.00, where the default reader returned digits, punctuation and stray Latin letters. The one missed was "1 шт.", which the default reader took for "1 ωT." at 0.92, too sure to be read again. Misreads were rare, for example a straight quote read as a double prime. The cases still missed are in [Usage](usage.md#other-scripts).
 
+Reading Bengali as well (**Read Bengali** in settings) costs far more, because its recognizer is a larger and older design than the others. On an Apple M5 with 4 cores, a development build, three runs each:
+
+| Screenshot (1080 x 2400) | Default | With Bengali |
+|---|---|---|
+| Bengali Wikipedia article, 32 lines kept | 0.73 to 0.75 s | 3.1 to 3.3 s |
+| Android home screen with a Bangla widget, 38 lines kept | | 2.3 s |
+| Android settings page in English, 28 lines kept | 0.57 to 0.61 s | 0.90 to 0.93 s |
+
+On the Wikipedia screenshot the default reader returned stray Latin letters for every Bangla line ("GERNAGTGGARANA" at 0.51); the Bengali reader returned the whole lines as text at scores of 0.90 to 1.00, with misreads mostly in punctuation ("।" as "|"). On the English screenshot it changed no line and added none. These are three screenshots, not a test set.
+
+Shown a script it does not know, a recognizer still answers in its own letters, so a reader may have to be sure before it is believed. The Bengali reader always does: 0.85 or more. The Devanagari reader does not unless the Bengali reader is on too: otherwise it is believed whenever it beats the read before it. No bar suits it: short rows of an app's Hindi read as low as 0.85 ("संदेश भेजें" at 0.89, "मसूर दाल" at 0.87), no higher than Bangla it cannot read, which came back at 0.58 to 0.89 over 40 lines ("खाजक वाजांत्रत जालिका" for a Bangla shopping list, at 0.79). So without Bengali on, a screenshot of Bangla is still read as Hindi-looking text.
+
+With Bengali on as well, the Devanagari reader has to reach 0.9, which is what tells the two scripts apart, and the short rows under that are the price. On 22 rendered pages of Hindi and mixed Hindi and English (settings rows, receipts, articles and chats in four fonts), 521 of 550 Hindi words were found with Devanagari alone and 512 with both on, where 5 lines came back in Bengali letters.
+
+That is not enough for the Bengali reader, which is confident about Hindi it cannot read (0.86 to 0.96). So with both scripts on, each screenshot is put to a vote: every line goes to the reader surest of it, the reader with the most lines has the first say on all of them, and the other keeps only what the first could not read. On screenshots of Hindi, Bengali and English Wikipedia (1080 x 4800, Apple M5, development build):
+
+| Page | Scripts on | Lines in Devanagari | Lines in Bengali | Time |
+|---|---|---|---|---|
+| Hindi | devanagari | 36 | 0 | 1.5 s |
+| Hindi | devanagari and bengali, either order | 36 | 0 | 4.2 to 4.6 s |
+| Hindi | bengali | 0 | 30 | |
+| Bengali | bengali | 0 | 39 | 4.3 to 4.5 s |
+| Bengali | devanagari and bengali, either order | 0 | 39 | 5.1 to 5.3 s |
+| English | none | | | 1.2 s |
+| English | devanagari and bengali, either order | 0 | 2 | 1.6 s |
+
+With both on, the text was identical in both orders and identical to the right reader alone, on all three pages. Before the vote, listing bengali first turned 12 of the 36 Hindi lines into Bengali-looking text. The third row is what is left: with only Bengali on, Hindi is read as Bangla, since there is no second reader to outvote it. Both readers go over every unsure line, which is why a Hindi page takes three times as long with Bengali on as well.
+
+The Bengali reader answers for Russian too, in Latin letters that look like the Cyrillic ones with a letter or two of its own among them: "Язык" came back as "স3bIK" at 0.96, where the Cyrillic reader gave the word 0.86. Neither its bar nor the vote stops that, so a read of its is taken only when it has a word written in Bengali: two characters of the script or more, and more of them than Latin letters. On 11 rendered pages of Russian (settings, articles and a chat in three fonts, one mixing Russian with English), with Cyrillic and Bengali both on, 4 pages had such lines when cyrillic was listed first and 10 when bengali was. With the rule all 11 read the same as with Cyrillic alone, in either order, and 30 pages of Bangla the same as with Bengali alone. With only Bengali on, those 11 pages and two that mix Russian with Hindi and with Bangla had 49 lines with a Bengali letter in them before and 6 after: the 4 lines of Bangla, and 2 of Hindi read as Bangla. On 68 pages of Hindi and Bangla (one of them in English) one line changed, in all three settings with Bengali on: a status bar that had read "5৫ III 84%" and now reads "5G 84%".
+
+On x86 the Bengali reader costs more than on the M5. Intel i7-14700HX, 4 threads, optimized build (measured by the maintainer):
+
+| Screenshot | Default | With Bengali |
+|---|---|---|
+| Bangla news page | 0.6 s | 3.9 s |
+| Dense Bengali Wikipedia page | 3.9 s | 40 s |
+| English page | 3.7 s | 4.7 s |
+
+The first version of this model took 5.3 to 5.8 s on the Wikipedia screenshot. It scaled each line up to the 64 px the model was trained on; the current one gives it lines at 48 px as they come, and short lines at their own width instead of padded to 320 px. Of 163 words on that screenshot 158 read the same either way, and the rest were no worse.
+
 Vertical text costs nothing extra unless a screenshot has some: only boxes at least 1.5 times taller than wide are turned, and on 100 real screenshots the text read was identical with and without it.
 
 ## Search
