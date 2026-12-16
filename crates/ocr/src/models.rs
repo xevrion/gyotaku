@@ -104,6 +104,29 @@ pub const CYRILLIC: Model = Model {
     sha256: "90f761b4bfcce0c8c561c0cb5c887b0971d3ec01c32164bdf7374a35b0982711",
 };
 
+// Paddle has no Bengali recognizer in any version, so this is EasyOCR's
+// (JaidedAI, Apache-2.0): a ResNet and two LSTMs rather than paddle's SVTR,
+// which is why it is 54 MB even with its weights quantized to 8 bits (215 MB
+// before), and several times slower per line. contrib/export-bengali-model.py
+// builds it: the greyscale conversion is folded into the graph and its
+// alphabet is in the metadata, so it takes the same input as the paddle ones
+// and rec.rs reads it without knowing the difference. Its alphabet is the
+// Bengali block plus digits, Latin letters and punctuation.
+//
+// v2 takes lines at the 48 px they come in. v1 scaled them up to the 64 px
+// the model was trained on first, which took a third longer and read no
+// better. A new name, so a copy of v1 already downloaded isn't taken for it.
+// Fetched from this project's models release first, then from the fork's
+// release it was first published in.
+pub const BENGALI: Model = Model {
+    file: "bengali_easyocr_rec_v2.onnx",
+    urls: &[
+        "https://github.com/xevrion/gyotaku/releases/download/models-v1/bengali_easyocr_rec_v2.onnx",
+        "https://github.com/zamansheikh/gyotaku/releases/download/models-bengali-v2/bengali_easyocr_rec_v2.onnx",
+    ],
+    sha256: "b5e0eab6226c0b55e53266108e6a9a9df945efce4a378efdab63130cf101ab42",
+};
+
 // OpenAI's CLIP ViT-B/32 (MIT), quantized to int8 and exported to onnx by
 // Xenova, pinned to one commit. Downloaded only once picture search is on.
 macro_rules! clip {

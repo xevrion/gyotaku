@@ -3002,7 +3002,7 @@ pub(crate) fn thousands(n: usize) -> String {
 fn taken_at(mtime: i64) -> String {
     jiff::Timestamp::from_second(mtime)
         .map(|t| {
-            t.to_zoned(jiff::tz::TimeZone::system())
+            t.to_zoned_datetime(jiff::tz::TimeZone::system())
                 .strftime("%-d %b %Y, %H:%M")
                 .to_string()
         })
