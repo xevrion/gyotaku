@@ -8,7 +8,7 @@
 
 use std::ops::Range;
 
-use jiff::{Zoned, civil::Date, tz::TimeZone};
+use jiff::{ZonedDateTime, civil::Date, tz::TimeZone};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Query {
@@ -57,12 +57,12 @@ impl Kind {
 
 impl Query {
     pub fn parse(text: &str) -> Self {
-        Self::parse_at(text, &Zoned::now())
+        Self::parse_at(text, &ZonedDateTime::now())
     }
 
     /// Dates are worked out in the timezone of `now`, so `date:today`
     /// starts at local midnight.
-    pub fn parse_at(text: &str, now: &Zoned) -> Self {
+    pub fn parse_at(text: &str, now: &ZonedDateTime) -> Self {
         let mut query = Self::default();
         for token in tokens(text) {
             match token.filter(now) {
@@ -96,7 +96,7 @@ impl Query {
 /// Where the filters sit in `text`, so the search box can set them apart
 /// from the words. Only complete ones.
 pub fn filter_spans(text: &str) -> Vec<Range<usize>> {
-    let now = Zoned::now();
+    let now = ZonedDateTime::now();
     tokens(text)
         .filter(|t| matches!(t.filter(&now), Parsed::Filters(_)))
         .map(|t| t.range)
@@ -115,7 +115,7 @@ enum Parsed {
 }
 
 impl Token<'_> {
-    fn filter(&self, now: &Zoned) -> Parsed {
+    fn filter(&self, now: &ZonedDateTime) -> Parsed {
         let Some((key, value)) = self.text.split_once(':') else {
             return Parsed::Text;
         };
@@ -199,7 +199,7 @@ fn unquote(value: &str) -> &str {
 }
 
 /// The stretch of time a date value covers, as `from..to` in seconds.
-fn span(value: &str, now: &Zoned) -> Option<(i64, i64)> {
+fn span(value: &str, now: &ZonedDateTime) -> Option<(i64, i64)> {
     let today = now.date();
     let value = value.to_ascii_lowercase();
     let (first, after) = match value.as_str() {
@@ -280,7 +280,12 @@ fn month_name(value: &str) -> Option<i8> {
 }
 
 fn midnight(date: Date, tz: &TimeZone) -> Option<i64> {
-    Some(date.to_zoned(tz.clone()).ok()?.timestamp().as_second())
+    Some(
+        date.to_zoned_datetime(tz.clone())
+            .ok()?
+            .timestamp()
+            .as_second(),
+    )
 }
 
 #[cfg(test)]
@@ -290,17 +295,17 @@ mod tests {
     // A Tuesday afternoon in October, in UTC so the numbers are easy to check.
     // TimeZone::UTC rather than "[UTC]", which needs a time zone database
     // that minimal containers (CI's ubuntu:22.04) don't have.
-    fn now() -> Zoned {
+    fn now() -> ZonedDateTime {
         jiff::civil::date(2026, 10, 6)
             .at(15, 30, 0, 0)
-            .to_zoned(TimeZone::UTC)
+            .to_zoned_datetime(TimeZone::UTC)
             .unwrap()
     }
 
     fn at(date: &str) -> i64 {
         date.parse::<Date>()
             .unwrap()
-            .to_zoned(TimeZone::UTC)
+            .to_zoned_datetime(TimeZone::UTC)
             .unwrap()
             .timestamp()
             .as_second()
