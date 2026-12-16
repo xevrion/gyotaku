@@ -116,9 +116,12 @@ pub const CYRILLIC: Model = Model {
 // v2 takes lines at the 48 px they come in. v1 scaled them up to the 64 px
 // the model was trained on first, which took a third longer and read no
 // better. A new name, so a copy of v1 already downloaded isn't taken for it.
+// Fetched from this project's models release first, then from the fork's
+// release it was first published in.
 pub const BENGALI: Model = Model {
     file: "bengali_easyocr_rec_v2.onnx",
     urls: &[
+        "https://github.com/xevrion/gyotaku/releases/download/models-v1/bengali_easyocr_rec_v2.onnx",
         "https://github.com/zamansheikh/gyotaku/releases/download/models-bengali-v2/bengali_easyocr_rec_v2.onnx",
     ],
     sha256: "b5e0eab6226c0b55e53266108e6a9a9df945efce4a378efdab63130cf101ab42",
