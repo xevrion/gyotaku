@@ -18,6 +18,9 @@ use ort::session::{Session, builder::GraphOptimizationLevel};
 
 pub use models::{Download, models_dir, watch_downloads};
 pub use picture::{DIM as PICTURE_DIM, Pictures, Words};
+// On its own for a caller with a text reader of its own, like a phone's,
+// which never calls `Ocr::read`: a QR code is noise to that reader too.
+pub use qr::codes as qr_codes;
 
 // Lines the recognizer isn't at least this sure about are mostly icons read as
 // letters. Paddle's default.
