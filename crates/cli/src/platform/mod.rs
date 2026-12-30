@@ -45,6 +45,12 @@ pub use imp::on_battery;
 /// system's file events can be lost without a word. None where they can't.
 pub use imp::RESCAN_EVERY;
 
+/// Whether the system's file events report a rename inside a watched folder
+/// as one, old name and new, so a moved screenshot keeps its text instead of
+/// being read again. Only the live watcher test needs to know.
+#[cfg(test)]
+pub use imp::PAIRS_RENAMES;
+
 /// What the window should say when a folder can't be opened for lack of
 /// permission, with the folder already tidied for showing.
 pub use imp::denied;

@@ -17,8 +17,8 @@ use crate::platform;
 // screenshot in several passes, and reading a half written png just fails.
 const SETTLE: Duration = Duration::from_millis(400);
 
-struct Watch {
-    indexer: Indexer,
+struct Watch<S = Indexer> {
+    indexer: S,
     /// The folders being read right now.
     folders: Vec<PathBuf>,
     /// Files that changed recently, read once they've been quiet for SETTLE.
@@ -40,6 +40,26 @@ struct Watch {
     /// Each folder whose real path differs from the configured one, with
     /// that real path. See `real_roots`.
     roots: Vec<(PathBuf, PathBuf)>,
+}
+
+/// What handling events needs from the index, so a test can drive the real
+/// watcher without loading the text reader.
+trait Shots {
+    fn paths(&self) -> Result<Vec<PathBuf>>;
+    fn rename(&mut self, from: &Path, to: &Path) -> Result<bool>;
+    fn forget(&mut self, path: &Path) -> Result<bool>;
+}
+
+impl Shots for Indexer {
+    fn paths(&self) -> Result<Vec<PathBuf>> {
+        self.index.paths()
+    }
+    fn rename(&mut self, from: &Path, to: &Path) -> Result<bool> {
+        Indexer::rename(self, from, to)
+    }
+    fn forget(&mut self, path: &Path) -> Result<bool> {
+        Indexer::forget(self, path)
+    }
 }
 
 /// Each folder paired with its real path, where the two differ. FSEvents
@@ -398,18 +418,9 @@ pub fn run(fixed: Option<Vec<PathBuf>>, threads: Option<usize>) -> Result<()> {
             }
         }
 
-        for path in settled(&mut w.leaving) {
-            if !path.exists() {
-                w.forget_all(&path);
-            }
-        }
-
         // Fresh screenshots jump the queue: the one you took just now is the
         // one you're about to look for, even while an old library backfills.
-        let fresh: Vec<PathBuf> = settled(&mut w.pending)
-            .into_iter()
-            .filter(|p| p.is_file() && w.reads(p))
-            .collect();
+        let fresh = w.due();
         if paused {
             // Still first in line once reading resumes.
             for path in fresh.into_iter().rev() {
@@ -563,7 +574,21 @@ fn settled(map: &mut HashMap<PathBuf, Instant>) -> Vec<PathBuf> {
     ready
 }
 
-impl Watch {
+impl<S: Shots> Watch<S> {
+    /// Forgets what was renamed away and never came back, and takes out the
+    /// fresh files that have been quiet long enough to read.
+    fn due(&mut self) -> Vec<PathBuf> {
+        for path in settled(&mut self.leaving) {
+            if !path.exists() {
+                self.forget_all(&path);
+            }
+        }
+        settled(&mut self.pending)
+            .into_iter()
+            .filter(|p| p.is_file() && self.reads(p))
+            .collect()
+    }
+
     /// Whether a path is one this reads: inside a configured folder, and not
     /// inside a hidden folder in there (the same rule the scan follows, which
     /// also keeps a drive's `.Trash-1000` out when the drive is the folder).
@@ -583,7 +608,7 @@ impl Watch {
     /// Following the config, shots outside every folder are dropped too (a
     /// folder removed while nothing was running).
     fn forget_the_gone(&mut self, follow_config: bool) {
-        let Ok(paths) = self.indexer.index.paths() else {
+        let Ok(paths) = self.indexer.paths() else {
             return;
         };
         for path in paths {
@@ -603,7 +628,7 @@ impl Watch {
     fn forget_under(&mut self, dir: &Path, keep: &[PathBuf]) -> usize {
         let outside = |p: &Path| p.starts_with(dir) && !keep.iter().any(|k| p.starts_with(k));
         self.pending.retain(|p, _| !outside(p));
-        let paths = self.indexer.index.paths().unwrap_or_default();
+        let paths = self.indexer.paths().unwrap_or_default();
         let gone: Vec<PathBuf> = paths.into_iter().filter(|p| outside(p)).collect();
         for p in &gone {
             let _ = self.indexer.forget(p);
@@ -619,7 +644,7 @@ impl Watch {
             forget(&mut self.indexer, path);
             return;
         }
-        for shot in self.indexer.index.paths().unwrap_or_default() {
+        for shot in self.indexer.paths().unwrap_or_default() {
             if shot.starts_with(path) {
                 forget(&mut self.indexer, &shot);
             }
@@ -630,7 +655,7 @@ impl Watch {
     /// keeps its text under the new path.
     fn move_folder(&mut self, from: &Path, to: &Path) {
         let mut moved = 0;
-        for shot in self.indexer.index.paths().unwrap_or_default() {
+        for shot in self.indexer.paths().unwrap_or_default() {
             if let Ok(rest) = shot.strip_prefix(from)
                 && self.indexer.rename(&shot, &to.join(rest)).unwrap_or(false)
             {
@@ -780,7 +805,7 @@ fn index(indexer: &mut Indexer, path: &Path) -> Read {
     Read::Done
 }
 
-fn forget(indexer: &mut Indexer, path: &Path) {
+fn forget(indexer: &mut impl Shots, path: &Path) {
     match indexer.forget(path) {
         Ok(true) => eprintln!("forgot {}", path.display()),
         Ok(false) => {}
@@ -866,5 +891,216 @@ mod tests {
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(idle_status(&[]), "up to date");
+    }
+
+    /// An index that only remembers which paths it holds, and what was done
+    /// to them.
+    #[derive(Default)]
+    struct Fake {
+        shots: Vec<PathBuf>,
+        renamed: Vec<(PathBuf, PathBuf)>,
+        forgot: Vec<PathBuf>,
+    }
+
+    impl Shots for Fake {
+        fn paths(&self) -> Result<Vec<PathBuf>> {
+            Ok(self.shots.clone())
+        }
+        fn rename(&mut self, from: &Path, to: &Path) -> Result<bool> {
+            let Some(at) = self.shots.iter().position(|p| p == from) else {
+                return Ok(false);
+            };
+            self.shots[at] = to.to_path_buf();
+            self.renamed.push((from.to_path_buf(), to.to_path_buf()));
+            Ok(true)
+        }
+        fn forget(&mut self, path: &Path) -> Result<bool> {
+            let had = self.shots.iter().any(|p| p == path);
+            self.shots.retain(|p| p != path);
+            if had {
+                self.forgot.push(path.to_path_buf());
+            }
+            Ok(had)
+        }
+    }
+
+    /// The real file watcher on a real folder, its events handled the way
+    /// `run` handles them, with the text reader swapped for `Fake`.
+    struct Live {
+        w: Watch<Fake>,
+        rx: mpsc::Receiver<notify::Result<Event>>,
+        _watcher: notify::RecommendedWatcher,
+        /// Every file that came due, in order, and the ones of those that
+        /// would have been read (the real index skips a file it already holds
+        /// unchanged).
+        due: Vec<PathBuf>,
+        read: Vec<PathBuf>,
+    }
+
+    // Generous: a busy CI runner can be slow to deliver events, and a pass
+    // only ever waits as long as it takes.
+    const PATIENCE: Duration = Duration::from_secs(20);
+    // How long to keep listening after something happened, for a late
+    // duplicate event that would read a file twice.
+    const AFTER: Duration = Duration::from_secs(2);
+
+    impl Live {
+        fn new(dir: &Path) -> Self {
+            let (tx, rx) = mpsc::channel();
+            let mut watcher = notify::recommended_watcher(move |event| {
+                let _ = tx.send(event);
+            })
+            .unwrap();
+            watch_folder(&mut watcher, dir);
+            let folders = vec![dir.to_path_buf()];
+            let mut live = Live {
+                w: Watch {
+                    indexer: Fake::default(),
+                    roots: real_roots(&folders),
+                    folders,
+                    pending: HashMap::new(),
+                    leaving: HashMap::new(),
+                    last_from: None,
+                    arrived: Vec::new(),
+                    rescan: false,
+                },
+                rx,
+                _watcher: watcher,
+                due: Vec::new(),
+                read: Vec::new(),
+            };
+            // FSEvents can still report what happened just before the watch
+            // started; none of that belongs to the test.
+            live.pump(Duration::from_millis(500));
+            live.due.clear();
+            live.read.clear();
+            live
+        }
+
+        fn pump(&mut self, how_long: Duration) {
+            let end = Instant::now() + how_long;
+            while Instant::now() < end {
+                match self.rx.recv_timeout(Duration::from_millis(50)) {
+                    Ok(event) => self.take(event),
+                    Err(RecvTimeoutError::Timeout) => {}
+                    Err(RecvTimeoutError::Disconnected) => panic!("file watcher stopped"),
+                }
+                while let Ok(event) = self.rx.try_recv() {
+                    self.take(event);
+                }
+                for path in self.w.due() {
+                    if !self.w.indexer.shots.contains(&path) {
+                        self.w.indexer.shots.push(path.clone());
+                        self.read.push(path.clone());
+                    }
+                    self.due.push(path);
+                }
+            }
+        }
+
+        fn take(&mut self, event: notify::Result<Event>) {
+            let mut event = event.expect("file watcher error");
+            for path in &mut event.paths {
+                *path = as_configured(&self.w.roots, path);
+            }
+            self.w.on_event(event);
+        }
+
+        /// Runs until `done` holds, then a little longer for stragglers.
+        fn until(&mut self, what: &str, done: impl Fn(&Self) -> bool) {
+            let start = Instant::now();
+            while !done(self) {
+                assert!(
+                    start.elapsed() < PATIENCE,
+                    "no {what} within {PATIENCE:?}: due {:?}, read {:?}, renamed {:?}, forgot {:?}",
+                    self.due,
+                    self.read,
+                    self.w.indexer.renamed,
+                    self.w.indexer.forgot,
+                );
+                self.pump(Duration::from_millis(100));
+            }
+            self.pump(AFTER);
+        }
+
+        fn count(list: &[PathBuf], path: &Path) -> usize {
+            list.iter().filter(|p| *p == path).count()
+        }
+
+        /// A screenshot written into the folder and read, as a starting point.
+        fn shot(&mut self, path: &Path) {
+            std::fs::write(path, b"not really a png").unwrap();
+            self.until("read of the new file", |l| l.read.iter().any(|p| p == path));
+        }
+    }
+
+    #[test]
+    fn the_watcher_reads_a_new_file_once() {
+        let dir = scratch("live-new");
+        let mut live = Live::new(&dir);
+        let shot = dir.join("shot.png");
+        live.shot(&shot);
+        assert_eq!(Live::count(&live.due, &shot), 1, "due {:?}", live.due);
+        assert_eq!(live.read, [shot]);
+        // Not a screenshot, never read.
+        std::fs::write(dir.join("notes.txt"), b"text").unwrap();
+        live.pump(AFTER);
+        assert_eq!(live.due.len(), 1, "due {:?}", live.due);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_watcher_moves_a_renamed_file_without_reading_it_again() {
+        let dir = scratch("live-rename");
+        let mut live = Live::new(&dir);
+        let (old, new) = (dir.join("old.png"), dir.join("new.png"));
+        live.shot(&old);
+        std::fs::rename(&old, &new).unwrap();
+        if !platform::PAIRS_RENAMES {
+            live.until("read under the new name", |l| l.read.contains(&new));
+            assert!(live.w.indexer.shots.contains(&new));
+            std::fs::remove_dir_all(&dir).unwrap();
+            return;
+        }
+        live.until("rename", |l| !l.w.indexer.renamed.is_empty());
+        assert_eq!(live.w.indexer.renamed, [(old.clone(), new.clone())]);
+        assert_eq!(live.w.indexer.shots, [new]);
+        assert!(
+            live.w.indexer.forgot.is_empty(),
+            "forgot {:?}",
+            live.w.indexer.forgot
+        );
+        assert_eq!(live.read, [old], "the moved file was read again");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_watcher_reads_a_file_moved_in_from_outside() {
+        let dir = scratch("live-in");
+        let outside = scratch("live-in-outside");
+        let mut live = Live::new(&dir);
+        let (from, to) = (outside.join("shot.png"), dir.join("shot.png"));
+        std::fs::write(&from, b"not really a png").unwrap();
+        live.pump(AFTER);
+        assert!(live.due.is_empty(), "due {:?}", live.due);
+        std::fs::rename(&from, &to).unwrap();
+        live.until("read of the moved in file", |l| !l.read.is_empty());
+        assert_eq!(live.read, [to]);
+        std::fs::remove_dir_all(&dir).unwrap();
+        std::fs::remove_dir_all(&outside).unwrap();
+    }
+
+    #[test]
+    fn the_watcher_forgets_a_deleted_file() {
+        let dir = scratch("live-delete");
+        let mut live = Live::new(&dir);
+        let (gone, kept) = (dir.join("gone.png"), dir.join("kept.png"));
+        live.shot(&gone);
+        live.shot(&kept);
+        std::fs::remove_file(&gone).unwrap();
+        live.until("forget", |l| !l.w.indexer.forgot.is_empty());
+        assert_eq!(live.w.indexer.forgot, [gone]);
+        assert_eq!(live.w.indexer.shots, [kept]);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

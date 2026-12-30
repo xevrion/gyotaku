@@ -28,6 +28,11 @@ unsafe extern "C" {
 /// finds nothing new is a directory walk and a lookup per file.
 pub const RESCAN_EVERY: Option<std::time::Duration> = Some(std::time::Duration::from_secs(180));
 
+/// FSEvents reports each name on its own, with nothing saying they belong
+/// together, so a renamed shot is read again under its new name.
+#[cfg(test)]
+pub const PAIRS_RENAMES: bool = false;
+
 /// Desktop, Documents and Downloads are behind macOS's privacy controls, and
 /// a reader started from launchd or Spotlight gets EPERM there until the
 /// person allows it.
