@@ -149,6 +149,19 @@ pub fn folder_size(dir: &Path) -> u64 {
     total
 }
 
+/// The SQLite index and its optional write-ahead log files, excluding other
+/// data such as downloaded runtimes and models.
+pub fn index_size(dir: &Path) -> u64 {
+    ["index.db", "index.db-wal", "index.db-shm"]
+        .iter()
+        .map(|name| {
+            std::fs::metadata(dir.join(name))
+                .map(|metadata| metadata.len())
+                .unwrap_or_default()
+        })
+        .fold(0, u64::saturating_add)
+}
+
 /// The command line tool, installed next to this program by the installers,
 /// `cargo install` and packages alike. Pointing at it directly beats hoping
 /// it's on the PATH of whatever starts it.
@@ -201,6 +214,32 @@ mod tests {
             }
         );
         assert_eq!(count_images(&dir, 2).images, 2);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn index_size_counts_database_and_sidecars() {
+        let dir = std::env::temp_dir().join(format!("gyotaku-index-size-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("index.db"), [0; 3]).unwrap();
+        std::fs::write(dir.join("index.db-wal"), [0; 5]).unwrap();
+        std::fs::write(dir.join("index.db-shm"), [0; 7]).unwrap();
+        std::fs::write(dir.join("unrelated"), [0; 11]).unwrap();
+
+        assert_eq!(index_size(&dir), 15);
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn index_size_treats_missing_database_sidecars_as_zero() {
+        let dir =
+            std::env::temp_dir().join(format!("gyotaku-index-size-missing-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("index.db"), [0; 3]).unwrap();
+
+        assert_eq!(index_size(&dir), 3);
+
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

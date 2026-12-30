@@ -171,8 +171,7 @@ impl Gyotaku {
                 .background_executor()
                 .spawn(async move {
                     let data = gyotaku_core::data_dir().unwrap_or_default();
-                    let index =
-                        setup::folder_size(&data) - setup::folder_size(&data.join("models"));
+                    let index = setup::index_size(&data);
                     let thumbs = gyotaku_core::thumb_path(std::path::Path::new("x"))
                         .ok()
                         .and_then(|p| p.parent().map(setup::folder_size))
