@@ -38,6 +38,10 @@ pub fn release_memory() {}
 /// then, the way it does on macOS.
 pub const RESCAN_EVERY: Option<Duration> = Some(Duration::from_secs(180));
 
+/// ReadDirectoryChangesW says the old name, then the new one right after.
+#[cfg(test)]
+pub const PAIRS_RENAMES: bool = true;
+
 pub fn denied(folder: &str) -> String {
     format!("can't read {folder}, access denied")
 }

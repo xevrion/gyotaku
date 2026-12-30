@@ -29,6 +29,10 @@ pub fn release_memory() {
 /// triggers a full look), so there's no need to look again on a timer.
 pub const RESCAN_EVERY: Option<Duration> = None;
 
+/// inotify says "moved from" and "moved to" with a cookie tying them.
+#[cfg(test)]
+pub const PAIRS_RENAMES: bool = true;
+
 pub fn denied(folder: &str) -> String {
     format!("can't read {folder}, permission denied")
 }
